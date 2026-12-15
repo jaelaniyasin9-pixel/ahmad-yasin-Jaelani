@@ -11,6 +11,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
@@ -30,11 +31,17 @@ const app = initializeApp(FIREBASE_CONFIG);
 
 function createFirestoreInstance(): Firestore {
   const databaseId = FIREBASE_CONFIG.firestoreDatabaseId || undefined;
+  const networkSettings = {
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: {
+      timeoutSeconds: 20,
+    },
+  };
   try {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        ...networkSettings,
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
@@ -42,7 +49,18 @@ function createFirestoreInstance(): Firestore {
       databaseId
     );
   } catch {
-    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    try {
+      return initializeFirestore(
+        app,
+        {
+          ...networkSettings,
+          localCache: memoryLocalCache(),
+        },
+        databaseId
+      );
+    } catch {
+      return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    }
   }
 }
 

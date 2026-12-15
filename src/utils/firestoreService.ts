@@ -210,6 +210,18 @@ function isTransientOfflineError(error: unknown): boolean {
   );
 }
 
+function handleSnapshotError(
+  error: unknown,
+  operationType: OperationType,
+  path: string
+): void {
+  if (isTransientOfflineError(error)) {
+    console.warn(`Firestore listener (${path}) menunggu koneksi jaringan kembali.`);
+    return;
+  }
+  handleFirestoreError(error, operationType, path);
+}
+
 export async function ensureInitialFirestoreSeed(uid: string): Promise<void> {
   try {
     const wilayahRef = doc(db, 'campaign_config', 'wilayah');
@@ -406,7 +418,7 @@ export function subscribeToCampaignFirestore(
             : DUSUN_LIST;
           callbacks.onWilayah(tpsConfigs, dusunList);
         },
-        (error) => handleFirestoreError(error, OperationType.GET, 'campaign_config/wilayah')
+        (error) => handleSnapshotError(error, OperationType.GET, 'campaign_config/wilayah')
       )
     );
 
@@ -427,7 +439,7 @@ export function subscribeToCampaignFirestore(
             title: String(data.title || INITIAL_EVOTE_CONFIG.title),
           });
         },
-        (error) => handleFirestoreError(error, OperationType.GET, 'campaign_config/evote')
+        (error) => handleSnapshotError(error, OperationType.GET, 'campaign_config/evote')
       )
     );
 
@@ -443,7 +455,7 @@ export function subscribeToCampaignFirestore(
           const data = snap.data();
           callbacks.onQuickCountFieldOpen?.(Boolean(data.fieldInputOpen));
         },
-        (error) => handleFirestoreError(error, OperationType.GET, 'campaign_config/quickcount')
+        (error) => handleSnapshotError(error, OperationType.GET, 'campaign_config/quickcount')
       )
     );
 
@@ -485,7 +497,7 @@ export function subscribeToCampaignFirestore(
           });
           callbacks.onTpsResults(Array.from(mapByTps.values()));
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'tps_results')
+        (error) => handleSnapshotError(error, OperationType.LIST, 'tps_results')
       )
     );
 
@@ -557,7 +569,7 @@ export function subscribeToCampaignFirestore(
             })();
           }
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'voters')
+        (error) => handleSnapshotError(error, OperationType.LIST, 'voters')
       )
     );
 
@@ -596,7 +608,7 @@ export function subscribeToCampaignFirestore(
           locks.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           callbacks.onVoterLocks?.(locks);
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'voter_locks')
+        (error) => handleSnapshotError(error, OperationType.LIST, 'voter_locks')
       )
     );
 
@@ -632,7 +644,7 @@ export function subscribeToCampaignFirestore(
           list.sort((a, b) => b.waktu.localeCompare(a.waktu));
           callbacks.onNotifications(list, newlyAdded);
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'notifications')
+        (error) => handleSnapshotError(error, OperationType.LIST, 'notifications')
       )
     );
 
@@ -664,7 +676,7 @@ export function subscribeToCampaignFirestore(
           list.sort((a, b) => b.votedAt.localeCompare(a.votedAt));
           callbacks.onEVoteBallots(list);
         },
-        (error) => handleFirestoreError(error, OperationType.LIST, 'evote_ballots')
+        (error) => handleSnapshotError(error, OperationType.LIST, 'evote_ballots')
       )
     );
 
@@ -692,7 +704,7 @@ export function subscribeToCampaignFirestore(
             });
             callbacks.onAccounts(list.length > 0 ? list : INITIAL_TEAM_ACCOUNTS);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'team_accounts')
+          (error) => handleSnapshotError(error, OperationType.LIST, 'team_accounts')
         )
       );
 
@@ -720,7 +732,7 @@ export function subscribeToCampaignFirestore(
             });
             callbacks.onTeam(list);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'team_members')
+          (error) => handleSnapshotError(error, OperationType.LIST, 'team_members')
         )
       );
 
@@ -747,7 +759,7 @@ export function subscribeToCampaignFirestore(
             });
             callbacks.onDptList(list);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'dpt_entries')
+          (error) => handleSnapshotError(error, OperationType.LIST, 'dpt_entries')
         )
       );
 
@@ -774,7 +786,7 @@ export function subscribeToCampaignFirestore(
             });
             callbacks.onAgenda(list);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'agenda_events')
+          (error) => handleSnapshotError(error, OperationType.LIST, 'agenda_events')
         )
       );
 
@@ -798,7 +810,7 @@ export function subscribeToCampaignFirestore(
             });
             callbacks.onLogistics(list);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'logistics_items')
+          (error) => handleSnapshotError(error, OperationType.LIST, 'logistics_items')
         )
       );
     }
