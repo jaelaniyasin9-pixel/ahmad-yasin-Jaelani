@@ -1,0 +1,612 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives (Eight Pillars)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string && emailKey.size() >= 3 && emailKey.size() <= 200;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'jaelaniyasin9@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isActiveOfficer() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/authorized_emails/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/authorized_emails/$(request.auth.token.email)).data.aktif == true;
+    }
+
+    function officerData() {
+      return get(/databases/$(database)/documents/authorized_emails/$(request.auth.token.email)).data;
+    }
+
+    function isNonNegInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isBoundedString(data.email, 3, 200) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuthorizedEmail(data) {
+      return data.keys().hasAll(['email', 'peran', 'assignedTps', 'aktif', 'accountId', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'peran', 'assignedTps', 'aktif', 'accountId', 'updatedAt']) &&
+        isBoundedString(data.email, 3, 200) &&
+        data.peran in ['calon_kades', 'admin', 'kordus', 'relawan', 'saksi'] &&
+        isBoundedString(data.assignedTps, 1, 40) &&
+        data.aktif is bool &&
+        isValidId(data.accountId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWilayahConfig(data) {
+      return data.keys().hasAll(['tpsConfigs', 'dusunList', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['tpsConfigs', 'dusunList', 'updatedByUid', 'updatedAt']) &&
+        data.tpsConfigs is list &&
+        data.tpsConfigs.size() <= 30 &&
+        (data.tpsConfigs.size() == 0 || data.tpsConfigs[0] is map) &&
+        data.dusunList is list &&
+        data.dusunList.size() <= 60 &&
+        (data.dusunList.size() == 0 || data.dusunList[0] is string) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEVoteConfig(data) {
+      return data.keys().hasAll([
+          'isOpen', 'allowPublicAccess', 'requireDptMatch', 'lockDeviceAfterVote',
+          'sessionEpoch', 'accessPin', 'title', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'isOpen', 'allowPublicAccess', 'requireDptMatch', 'lockDeviceAfterVote',
+          'sessionEpoch', 'accessPin', 'title', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.isOpen is bool &&
+        data.allowPublicAccess is bool &&
+        data.requireDptMatch is bool &&
+        data.lockDeviceAfterVote is bool &&
+        isNonNegInt(data.sessionEpoch, 1000000) &&
+        isBoundedString(data.accessPin, 0, 32) &&
+        isBoundedString(data.title, 1, 160) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidQuickCountConfig(data) {
+      return data.keys().hasAll(['fieldInputOpen', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['fieldInputOpen', 'updatedByUid', 'updatedAt']) &&
+        data.fieldInputOpen is bool &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTpsResult(data) {
+      return data.keys().hasAll([
+          'tps', 'dusuns', 'dpt', 'suaraKita', 'suaraKompetitor', 'suaraTidakSah',
+          'saksiNama', 'catatan', 'terlaporkan', 'submittedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tps', 'dusuns', 'dpt', 'suaraKita', 'suaraKompetitor', 'suaraTidakSah',
+          'suaraPerCalon', 'saksiNama', 'fotoC1Url', 'fotoC1Nama', 'catatan',
+          'terlaporkan', 'submittedByUid', 'updatedAt'
+        ]) &&
+        isBoundedString(data.tps, 1, 40) &&
+        data.dusuns is list &&
+        data.dusuns.size() <= 20 &&
+        (data.dusuns.size() == 0 || data.dusuns[0] is string) &&
+        isNonNegInt(data.dpt, 200000) &&
+        isNonNegInt(data.suaraKita, 200000) &&
+        isNonNegInt(data.suaraKompetitor, 200000) &&
+        isNonNegInt(data.suaraTidakSah, 200000) &&
+        (!('suaraPerCalon' in data) || data.suaraPerCalon is map) &&
+        isBoundedString(data.saksiNama, 0, 120) &&
+        (!('fotoC1Url' in data) || data.fotoC1Url == null || isBoundedString(data.fotoC1Url, 0, 350000)) &&
+        (!('fotoC1Nama' in data) || data.fotoC1Nama == null || isBoundedString(data.fotoC1Nama, 0, 180)) &&
+        isBoundedString(data.catatan, 0, 500) &&
+        data.terlaporkan is bool &&
+        isValidId(data.submittedByUid) &&
+        data.submittedByUid == request.auth.uid &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTeamAccount(data) {
+      return data.keys().hasAll([
+          'namaTim', 'namaKetua', 'username', 'pin', 'peran',
+          'assignedTps', 'aktif', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'namaTim', 'namaKetua', 'username', 'pin', 'peran',
+          'assignedTps', 'googleEmail', 'aktif', 'lastLoginAt', 'createdByUid', 'updatedAt'
+        ]) &&
+        isBoundedString(data.namaTim, 1, 120) &&
+        isBoundedString(data.namaKetua, 1, 120) &&
+        isBoundedString(data.username, 1, 64) &&
+        isBoundedString(data.pin, 1, 32) &&
+        data.peran in ['calon_kades', 'admin', 'kordus', 'relawan', 'saksi'] &&
+        isBoundedString(data.assignedTps, 1, 40) &&
+        (!('googleEmail' in data) || data.googleEmail == null || isBoundedString(data.googleEmail, 0, 200)) &&
+        data.aktif is bool &&
+        (!('lastLoginAt' in data) || data.lastLoginAt == null || isBoundedString(data.lastLoginAt, 0, 64)) &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll([
+          'nama', 'peran', 'jabatanDetail', 'dusun', 'whatsapp',
+          'targetCapaian', 'capaianSaatIni', 'aktif', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nama', 'peran', 'jabatanDetail', 'dusun', 'rt', 'tps', 'whatsapp',
+          'targetCapaian', 'capaianSaatIni', 'aktif', 'createdByUid', 'updatedAt'
+        ]) &&
+        isBoundedString(data.nama, 1, 120) &&
+        isBoundedString(data.peran, 1, 60) &&
+        isBoundedString(data.jabatanDetail, 0, 120) &&
+        isBoundedString(data.dusun, 1, 80) &&
+        (!('rt' in data) || isBoundedString(data.rt, 0, 16)) &&
+        (!('tps' in data) || isBoundedString(data.tps, 0, 40)) &&
+        isBoundedString(data.whatsapp, 0, 32) &&
+        isNonNegInt(data.targetCapaian, 50000) &&
+        isNonNegInt(data.capaianSaatIni, 50000) &&
+        data.aktif is bool &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDptEntry(data) {
+      return data.keys().hasAll([
+          'noUrutDpt', 'nikSuffix', 'nama', 'jenisKelamin', 'usia',
+          'dusun', 'rt', 'tps', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'noUrutDpt', 'nikSuffix', 'nama', 'jenisKelamin', 'usia',
+          'dusun', 'rt', 'tps', 'alamat', 'createdByUid', 'updatedAt'
+        ]) &&
+        isBoundedString(data.noUrutDpt, 1, 32) &&
+        isBoundedString(data.nikSuffix, 1, 16) &&
+        isBoundedString(data.nama, 1, 140) &&
+        data.jenisKelamin in ['L', 'P'] &&
+        isNonNegInt(data.usia, 130) &&
+        isBoundedString(data.dusun, 1, 80) &&
+        isBoundedString(data.rt, 1, 16) &&
+        isBoundedString(data.tps, 1, 40) &&
+        (!('alamat' in data) || isBoundedString(data.alamat, 0, 200)) &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidVoter(data) {
+      return data.keys().hasAll([
+          'nama', 'usia', 'dusun', 'rt', 'tps', 'kategori',
+          'status', 'aspirasi', 'perekrut', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dptId', 'nama', 'usia', 'dusun', 'rt', 'tps', 'kategori',
+          'status', 'kandidatLainNomor', 'kandidatLainNama', 'aspirasi',
+          'perekrut', 'createdByUid', 'updatedAt'
+        ]) &&
+        (!('dptId' in data) || isBoundedString(data.dptId, 0, 128)) &&
+        isBoundedString(data.nama, 1, 140) &&
+        isNonNegInt(data.usia, 130) &&
+        isBoundedString(data.dusun, 1, 80) &&
+        isBoundedString(data.rt, 1, 16) &&
+        isBoundedString(data.tps, 1, 40) &&
+        isBoundedString(data.kategori, 1, 60) &&
+        data.status in ['pasti', 'ragu', 'belum_menentukan', 'kompetitor', 'belum'] &&
+        (!('kandidatLainNomor' in data) || isBoundedString(data.kandidatLainNomor, 0, 16)) &&
+        (!('kandidatLainNama' in data) || isBoundedString(data.kandidatLainNama, 0, 140)) &&
+        isBoundedString(data.aspirasi, 0, 500) &&
+        isBoundedString(data.perekrut, 0, 120) &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidVoterLock(data) {
+      return data.keys().hasAll([
+          'voterId', 'nama', 'dusun', 'tps', 'status',
+          'perekrut', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'voterId', 'dptId', 'nama', 'dusun', 'tps', 'status',
+          'perekrut', 'createdByUid', 'updatedAt'
+        ]) &&
+        isValidId(data.voterId) &&
+        (!('dptId' in data) || isBoundedString(data.dptId, 0, 128)) &&
+        isBoundedString(data.nama, 1, 140) &&
+        isBoundedString(data.dusun, 1, 80) &&
+        isBoundedString(data.tps, 1, 40) &&
+        data.status in ['pasti', 'ragu', 'belum_menentukan', 'kompetitor', 'belum'] &&
+        isBoundedString(data.perekrut, 0, 120) &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAgendaEvent(data) {
+      return data.keys().hasAll([
+          'judul', 'jenis', 'tanggal', 'waktu', 'dusun', 'lokasiDetail',
+          'penanggungJawab', 'estimasiMassa', 'status', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'judul', 'jenis', 'tanggal', 'waktu', 'dusun', 'lokasiDetail',
+          'penanggungJawab', 'estimasiMassa', 'status', 'createdByUid', 'updatedAt'
+        ]) &&
+        isBoundedString(data.judul, 1, 160) &&
+        isBoundedString(data.jenis, 1, 60) &&
+        isBoundedString(data.tanggal, 1, 32) &&
+        isBoundedString(data.waktu, 1, 32) &&
+        isBoundedString(data.dusun, 1, 80) &&
+        isBoundedString(data.lokasiDetail, 0, 200) &&
+        isBoundedString(data.penanggungJawab, 0, 120) &&
+        isNonNegInt(data.estimasiMassa, 100000) &&
+        data.status in ['Rencana', 'Berjalan', 'Terlaksana'] &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidLogisticsItem(data) {
+      return data.keys().hasAll([
+          'namaBarang', 'jenis', 'satuan', 'stokTotal',
+          'distribusiPerDusun', 'createdByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'namaBarang', 'jenis', 'satuan', 'stokTotal',
+          'distribusiPerDusun', 'createdByUid', 'updatedAt'
+        ]) &&
+        isBoundedString(data.namaBarang, 1, 140) &&
+        isBoundedString(data.jenis, 1, 60) &&
+        isBoundedString(data.satuan, 1, 40) &&
+        isNonNegInt(data.stokTotal, 1000000) &&
+        data.distribusiPerDusun is map &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'judul', 'pesan', 'kategori', 'dibaca', 'pengirim', 'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'judul', 'pesan', 'kategori', 'dibaca', 'pengirim', 'createdByUid', 'createdAt'
+        ]) &&
+        isBoundedString(data.judul, 1, 180) &&
+        isBoundedString(data.pesan, 1, 600) &&
+        data.kategori in ['real-count', 'agenda', 'pemilih', 'siaran'] &&
+        data.dibaca is bool &&
+        isBoundedString(data.pengirim, 1, 140) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEVoteBallot(data) {
+      return data.keys().hasAll([
+          'candidateNomor', 'voterName', 'dusun', 'tps',
+          'channel', 'createdByUid', 'votedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dptId', 'noUrutDpt', 'candidateNomor', 'voterName', 'nikSuffix',
+          'dusun', 'tps', 'channel', 'createdByUid', 'votedAt'
+        ]) &&
+        (!('dptId' in data) || isBoundedString(data.dptId, 0, 128)) &&
+        (!('noUrutDpt' in data) || isBoundedString(data.noUrutDpt, 0, 32)) &&
+        isBoundedString(data.candidateNomor, 1, 16) &&
+        isBoundedString(data.voterName, 1, 140) &&
+        (!('nikSuffix' in data) || isBoundedString(data.nikSuffix, 0, 16)) &&
+        isBoundedString(data.dusun, 1, 80) &&
+        isBoundedString(data.tps, 1, 40) &&
+        data.channel in ['mandiri', 'bilik_admin'] &&
+        isValidId(data.createdByUid) &&
+        data.createdByUid == request.auth.uid &&
+        data.votedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow get: if isVerifiedUser();
+      allow list, write: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(uid) && isBootstrappedAdmin() && isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isBootstrappedAdmin() && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(uid) && isBootstrappedAdmin();
+    }
+
+    match /authorized_emails/{emailKey} {
+      allow get: if isValidEmailKey(emailKey) && isVerifiedUser() &&
+        (request.auth.token.email == emailKey || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidEmailKey(emailKey) && isAdmin() && isValidAuthorizedEmail(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidEmailKey(emailKey) && isAdmin() && isValidAuthorizedEmail(incoming()) &&
+        incoming().email == existing().email && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['peran', 'assignedTps', 'aktif', 'accountId', 'updatedAt']);
+      allow delete: if isValidEmailKey(emailKey) && isAdmin();
+    }
+
+    match /campaign_config/wilayah {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidWilayahConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /campaign_config/evote {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isAdmin() && isValidEVoteConfig(incoming());
+      allow update: if isAdmin() && isValidEVoteConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isOpen', 'allowPublicAccess', 'requireDptMatch', 'lockDeviceAfterVote',
+          'sessionEpoch', 'accessPin', 'title', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /campaign_config/quickcount {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isAdmin() && isValidQuickCountConfig(incoming());
+      allow update: if isAdmin() && isValidQuickCountConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fieldInputOpen', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /tps_results/{tpsId} {
+      allow get: if isValidId(tpsId) && isVerifiedUser() &&
+        (isAdmin() || existing().submittedByUid == request.auth.uid || isActiveOfficer());
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().submittedByUid == request.auth.uid);
+      allow create: if isValidId(tpsId) && isVerifiedUser() && isValidTpsResult(incoming()) && (
+        isAdmin() ||
+        (isActiveOfficer() && (officerData().assignedTps == 'SEMUA' || incoming().tps == officerData().assignedTps))
+      );
+      allow update: if isValidId(tpsId) && isVerifiedUser() && isValidTpsResult(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tps', 'dusuns', 'dpt', 'suaraKita', 'suaraKompetitor', 'suaraTidakSah',
+          'suaraPerCalon', 'saksiNama', 'fotoC1Url', 'fotoC1Nama', 'catatan',
+          'terlaporkan', 'submittedByUid', 'updatedAt'
+        ])) ||
+        (isActiveOfficer() &&
+          (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps) &&
+          incoming().tps == existing().tps &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'suaraKita', 'suaraKompetitor', 'suaraTidakSah', 'suaraPerCalon',
+            'saksiNama', 'fotoC1Url', 'fotoC1Nama', 'catatan', 'terlaporkan',
+            'submittedByUid', 'updatedAt'
+          ]))
+      );
+      allow delete: if isValidId(tpsId) && isAdmin();
+    }
+
+    match /team_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isVerifiedUser() &&
+        (isAdmin() || existing().googleEmail == request.auth.token.email);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(accountId) && isAdmin() && isValidTeamAccount(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(accountId) && isVerifiedUser() && isValidTeamAccount(incoming()) &&
+        incoming().createdByUid == existing().createdByUid && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'namaTim', 'namaKetua', 'username', 'pin', 'peran',
+            'assignedTps', 'googleEmail', 'aktif', 'lastLoginAt', 'updatedAt'
+          ])) ||
+          (existing().googleEmail == request.auth.token.email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(memberId) && isAdmin() && isValidTeamMember(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(memberId) && isAdmin() && isValidTeamMember(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nama', 'peran', 'jabatanDetail', 'dusun', 'rt', 'tps', 'whatsapp',
+          'targetCapaian', 'capaianSaatIni', 'aktif', 'updatedAt'
+        ]);
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    match /dpt_entries/{entryId} {
+      allow get: if isValidId(entryId) && isVerifiedUser() &&
+        (isAdmin() || isActiveOfficer() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(entryId) && isAdmin() && isValidDptEntry(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(entryId) && isAdmin() && isValidDptEntry(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'noUrutDpt', 'nikSuffix', 'nama', 'jenisKelamin', 'usia',
+          'dusun', 'rt', 'tps', 'alamat', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /voters/{voterId} {
+      allow get: if isValidId(voterId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(voterId) && isVerifiedUser() && isValidVoter(incoming()) &&
+        incoming().createdByUid == request.auth.uid && (
+          isAdmin() ||
+          (isActiveOfficer() && officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'])
+        );
+      allow update: if isValidId(voterId) && isVerifiedUser() && isValidVoter(incoming()) &&
+        incoming().createdByUid == existing().createdByUid && (
+          isAdmin() ||
+          (existing().createdByUid == request.auth.uid &&
+            isActiveOfficer() &&
+            officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'])
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dptId', 'nama', 'usia', 'dusun', 'rt', 'tps', 'kategori',
+          'status', 'kandidatLainNomor', 'kandidatLainNama', 'aspirasi',
+          'perekrut', 'updatedAt'
+        ]);
+      allow delete: if isValidId(voterId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+    }
+
+    match /voter_locks/{lockId} {
+      allow get: if isValidId(lockId) && isVerifiedUser() && (
+        isAdmin() ||
+        (resource == null && isActiveOfficer()) ||
+        (resource != null && (
+          existing().createdByUid == request.auth.uid ||
+          (isActiveOfficer() &&
+            (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps))
+        ))
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        existing().createdByUid == request.auth.uid ||
+        (isActiveOfficer() &&
+          (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps))
+      );
+      allow create: if isValidId(lockId) && isVerifiedUser() && isValidVoterLock(incoming()) &&
+        incoming().createdByUid == request.auth.uid && (
+          isAdmin() ||
+          (isActiveOfficer() &&
+            officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'] &&
+            (officerData().assignedTps == 'SEMUA' || incoming().tps == officerData().assignedTps))
+        );
+      allow update: if isValidId(lockId) && isVerifiedUser() && isValidVoterLock(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().voterId == existing().voterId && (
+          isAdmin() ||
+          (existing().createdByUid == request.auth.uid &&
+            isActiveOfficer() &&
+            officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'] &&
+            (officerData().assignedTps == 'SEMUA' || incoming().tps == officerData().assignedTps))
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dptId', 'nama', 'dusun', 'tps', 'status', 'perekrut', 'updatedAt'
+        ]);
+      allow delete: if isValidId(lockId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+    }
+
+    match /agenda_events/{agendaId} {
+      allow get: if isValidId(agendaId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(agendaId) && isAdmin() && isValidAgendaEvent(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(agendaId) && isAdmin() && isValidAgendaEvent(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'judul', 'jenis', 'tanggal', 'waktu', 'dusun', 'lokasiDetail',
+          'penanggungJawab', 'estimasiMassa', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(agendaId) && isAdmin();
+    }
+
+    match /logistics_items/{itemId} {
+      allow get: if isValidId(itemId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(itemId) && isAdmin() && isValidLogisticsItem(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(itemId) && isAdmin() && isValidLogisticsItem(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaBarang', 'jenis', 'satuan', 'stokTotal', 'distribusiPerDusun', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(notifId) && isVerifiedUser() && isValidNotification(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || isActiveOfficer());
+      allow update: if isValidId(notifId) && isAdmin() && isValidNotification(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['dibaca']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    match /evote_ballots/{ballotId} {
+      allow get: if isValidId(ballotId) && isVerifiedUser() &&
+        (isAdmin() || existing().createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() &&
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow create: if isValidId(ballotId) && isVerifiedUser() && isValidEVoteBallot(incoming()) && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/campaign_config/evote) &&
+          get(/databases/$(database)/documents/campaign_config/evote).data.isOpen == true &&
+          get(/databases/$(database)/documents/campaign_config/evote).data.allowPublicAccess == true)
+      );
+      allow update: if false;
+      allow delete: if isValidId(ballotId) && isAdmin();
+    }
+  }
+}

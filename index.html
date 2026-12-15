@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>PilkadesGaspollWakan2027 — Sistem Kampanye &amp; E-Voting Desa Wakan</title>
+    <meta
+      name="description"
+      content="PilkadesGaspollWakan2027: pemetaan suara pemilih, koordinasi tim relawan, agenda kampanye, real count saksi TPS, dan E-Voting Desa Wakan."
+    />
+    <meta property="og:site_name" content="PilkadesGaspollWakan2027" />
+    <meta property="og:title" content="PilkadesGaspollWakan2027 — Desa Wakan" />
+    <meta
+      property="og:description"
+      content="PilkadesGaspollWakan2027 untuk koordinasi tim inti, koordinator dusun, relawan RT, saksi TPS, dan E-Voting Desa Wakan."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PilkadesGaspollWakan2027 — Desa Wakan" />
+    <meta name="theme-color" content="#0B3D70" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PilkadesGaspollWakan2027" />
+    <link
+      rel="icon"
+      type="image/png"
+      href="/assets/aistudio/Logo_Kampanye_Pilkades_Gaspoll_54f5b199.png"
+    />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('simkades_wakan_2027_theme_v1');
+          if (t === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.dataset.theme = 'dark';
+            document.documentElement.style.colorScheme = 'dark';
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#05142E');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F5F9FC] dark:bg-[#040E21] text-slate-900 dark:text-[#EFF6FF] antialiased selection:bg-sky-200 selection:text-[#0B3D70] dark:selection:bg-blue-600 dark:selection:text-white transition-colors duration-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

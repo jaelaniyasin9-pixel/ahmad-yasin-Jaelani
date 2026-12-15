@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Pengguna dengan hak administrator penuh aplikasi Pilkades Wakan 2027",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "AuthorizedEmail": {
+      "title": "AuthorizedEmail",
+      "description": "Daftar email Google petugas lapangan yang diizinkan oleh Admin Posko",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "peran": {
+          "type": "string",
+          "enum": ["calon_kades", "admin", "kordus", "relawan", "saksi"]
+        },
+        "assignedTps": { "type": "string", "maxLength": 40 },
+        "aktif": { "type": "boolean" },
+        "accountId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "peran", "assignedTps", "aktif", "accountId", "updatedAt"]
+    },
+    "WilayahConfig": {
+      "title": "WilayahConfig",
+      "description": "Konfigurasi daftar 12 TPS dan 24 Dusun Desa Wakan",
+      "type": "object",
+      "properties": {
+        "tpsConfigs": { "type": "array", "description": "Maksimal 30 konfigurasi TPS" },
+        "dusunList": { "type": "array", "description": "Maksimal 60 nama dusun" },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tpsConfigs", "dusunList", "updatedByUid", "updatedAt"]
+    },
+    "EVoteConfigDoc": {
+      "title": "EVoteConfigDoc",
+      "description": "Pengaturan bilik dan sesi E-Voting Desa Wakan",
+      "type": "object",
+      "properties": {
+        "isOpen": { "type": "boolean" },
+        "allowPublicAccess": { "type": "boolean" },
+        "requireDptMatch": { "type": "boolean" },
+        "lockDeviceAfterVote": { "type": "boolean" },
+        "sessionEpoch": { "type": "integer" },
+        "accessPin": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 160 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isOpen", "allowPublicAccess", "requireDptMatch", "lockDeviceAfterVote", "sessionEpoch", "accessPin", "title", "updatedByUid", "updatedAt"]
+    },
+    "QuickCountConfigDoc": {
+      "title": "QuickCountConfigDoc",
+      "description": "Pengaturan status penginputan Quick Count bagi akun tim lapangan non-admin",
+      "type": "object",
+      "properties": {
+        "fieldInputOpen": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fieldInputOpen", "updatedByUid", "updatedAt"]
+    },
+    "TpsResultDoc": {
+      "title": "TpsResultDoc",
+      "description": "Hasil perolehan suara Quick Count & Saksi per TPS",
+      "type": "object",
+      "properties": {
+        "tps": { "type": "string", "maxLength": 40 },
+        "dusuns": { "type": "array" },
+        "dpt": { "type": "integer" },
+        "suaraKita": { "type": "integer" },
+        "suaraKompetitor": { "type": "integer" },
+        "suaraTidakSah": { "type": "integer" },
+        "suaraPerCalon": { "type": "object" },
+        "saksiNama": { "type": "string", "maxLength": 120 },
+        "fotoC1Url": { "type": "string", "maxLength": 350000 },
+        "fotoC1Nama": { "type": "string", "maxLength": 180 },
+        "catatan": { "type": "string", "maxLength": 500 },
+        "terlaporkan": { "type": "boolean" },
+        "submittedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tps", "dusuns", "dpt", "suaraKita", "suaraKompetitor", "suaraTidakSah", "saksiNama", "catatan", "terlaporkan", "submittedByUid", "updatedAt"]
+    },
+    "TeamAccountDoc": {
+      "title": "TeamAccountDoc",
+      "description": "Akun login tim pemenangan dan saksi TPS",
+      "type": "object",
+      "properties": {
+        "namaTim": { "type": "string", "maxLength": 120 },
+        "namaKetua": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 64 },
+        "pin": { "type": "string", "maxLength": 32 },
+        "peran": {
+          "type": "string",
+          "enum": ["calon_kades", "admin", "kordus", "relawan", "saksi"]
+        },
+        "assignedTps": { "type": "string", "maxLength": 40 },
+        "googleEmail": { "type": "string", "maxLength": 200 },
+        "aktif": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "maxLength": 64 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaTim", "namaKetua", "username", "pin", "peran", "assignedTps", "aktif", "createdByUid", "updatedAt"]
+    },
+    "TeamMemberDoc": {
+      "title": "TeamMemberDoc",
+      "description": "Direktori struktur relawan dan koordinator lapangan",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "maxLength": 120 },
+        "peran": { "type": "string", "maxLength": 60 },
+        "jabatanDetail": { "type": "string", "maxLength": 120 },
+        "dusun": { "type": "string", "maxLength": 80 },
+        "rt": { "type": "string", "maxLength": 16 },
+        "tps": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 32 },
+        "targetCapaian": { "type": "integer" },
+        "capaianSaatIni": { "type": "integer" },
+        "aktif": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "peran", "jabatanDetail", "dusun", "whatsapp", "targetCapaian", "capaianSaatIni", "aktif", "createdByUid", "updatedAt"]
+    },
+    "DptEntryDoc": {
+      "title": "DptEntryDoc",
+      "description": "Data Daftar Pemilih Tetap (DPT) 2027 Desa Wakan",
+      "type": "object",
+      "properties": {
+        "noUrutDpt": { "type": "string", "maxLength": 32 },
+        "nikSuffix": { "type": "string", "maxLength": 16 },
+        "nama": { "type": "string", "maxLength": 140 },
+        "jenisKelamin": { "type": "string", "enum": ["L", "P"] },
+        "usia": { "type": "integer" },
+        "dusun": { "type": "string", "maxLength": 80 },
+        "rt": { "type": "string", "maxLength": 16 },
+        "tps": { "type": "string", "maxLength": 40 },
+        "alamat": { "type": "string", "maxLength": 200 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noUrutDpt", "nikSuffix", "nama", "jenisKelamin", "usia", "dusun", "rt", "tps", "createdByUid", "updatedAt"]
+    },
+    "VoterDoc": {
+      "title": "VoterDoc",
+      "description": "Data pemetaan dukungan pemilih door-to-door",
+      "type": "object",
+      "properties": {
+        "dptId": { "type": "string", "maxLength": 128 },
+        "nama": { "type": "string", "maxLength": 140 },
+        "usia": { "type": "integer" },
+        "dusun": { "type": "string", "maxLength": 80 },
+        "rt": { "type": "string", "maxLength": 16 },
+        "tps": { "type": "string", "maxLength": 40 },
+        "kategori": { "type": "string", "maxLength": 60 },
+        "status": {
+          "type": "string",
+          "enum": ["pasti", "ragu", "belum_menentukan", "kompetitor", "belum"]
+        },
+        "kandidatLainNomor": { "type": "string", "maxLength": 16 },
+        "kandidatLainNama": { "type": "string", "maxLength": 140 },
+        "aspirasi": { "type": "string", "maxLength": 500 },
+        "perekrut": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "usia", "dusun", "rt", "tps", "kategori", "status", "aspirasi", "perekrut", "createdByUid", "updatedAt"]
+    },
+    "AgendaEventDoc": {
+      "title": "AgendaEventDoc",
+      "description": "Agenda kegiatan blusukan dan konsolidasi tim",
+      "type": "object",
+      "properties": {
+        "judul": { "type": "string", "maxLength": 160 },
+        "jenis": { "type": "string", "maxLength": 60 },
+        "tanggal": { "type": "string", "maxLength": 32 },
+        "waktu": { "type": "string", "maxLength": 32 },
+        "dusun": { "type": "string", "maxLength": 80 },
+        "lokasiDetail": { "type": "string", "maxLength": 200 },
+        "penanggungJawab": { "type": "string", "maxLength": 120 },
+        "estimasiMassa": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Rencana", "Berjalan", "Terlaksana"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["judul", "jenis", "tanggal", "waktu", "dusun", "lokasiDetail", "penanggungJawab", "estimasiMassa", "status", "createdByUid", "updatedAt"]
+    },
+    "LogisticsItemDoc": {
+      "title": "LogisticsItemDoc",
+      "description": "Stok dan distribusi alat peraga kampanye per dusun",
+      "type": "object",
+      "properties": {
+        "namaBarang": { "type": "string", "maxLength": 140 },
+        "jenis": { "type": "string", "maxLength": 60 },
+        "satuan": { "type": "string", "maxLength": 40 },
+        "stokTotal": { "type": "integer" },
+        "distribusiPerDusun": { "type": "object" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaBarang", "jenis", "satuan", "stokTotal", "distribusiPerDusun", "createdByUid", "updatedAt"]
+    },
+    "NotificationDoc": {
+      "title": "NotificationDoc",
+      "description": "Notifikasi real-time Quick Count, pemilih, agenda, dan siaran",
+      "type": "object",
+      "properties": {
+        "judul": { "type": "string", "maxLength": 180 },
+        "pesan": { "type": "string", "maxLength": 600 },
+        "kategori": { "type": "string", "enum": ["real-count", "agenda", "pemilih", "siaran"] },
+        "dibaca": { "type": "boolean" },
+        "pengirim": { "type": "string", "maxLength": 140 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["judul", "pesan", "kategori", "dibaca", "pengirim", "createdByUid", "createdAt"]
+    },
+    "EVoteBallotDoc": {
+      "title": "EVoteBallotDoc",
+      "description": "Rekaman surat suara E-Voting per pemilih",
+      "type": "object",
+      "properties": {
+        "dptId": { "type": "string", "maxLength": 128 },
+        "noUrutDpt": { "type": "string", "maxLength": 32 },
+        "candidateNomor": { "type": "string", "maxLength": 16 },
+        "voterName": { "type": "string", "maxLength": 140 },
+        "nikSuffix": { "type": "string", "maxLength": 16 },
+        "dusun": { "type": "string", "maxLength": 80 },
+        "tps": { "type": "string", "maxLength": 40 },
+        "channel": { "type": "string", "enum": ["mandiri", "bilik_admin"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "votedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidateNomor", "voterName", "dusun", "tps", "channel", "createdByUid", "votedAt"]
+    },
+    "VoterLockDoc": {
+      "title": "VoterLockDoc",
+      "description": "Kunci deterministik anti-duplikasi input pemilih lintas petugas Kordus dan Relawan",
+      "type": "object",
+      "properties": {
+        "voterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dptId": { "type": "string", "maxLength": 128 },
+        "nama": { "type": "string", "maxLength": 140 },
+        "dusun": { "type": "string", "maxLength": 80 },
+        "tps": { "type": "string", "maxLength": 40 },
+        "status": {
+          "type": "string",
+          "enum": ["pasti", "ragu", "belum_menentukan", "kompetitor", "belum"]
+        },
+        "perekrut": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voterId", "nama", "dusun", "tps", "status", "perekrut", "createdByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar UID administrator yang disetujui oleh admin utama"
+    },
+    "/authorized_emails/{emailId}": {
+      "schema": { "$ref": "#/entities/AuthorizedEmail" },
+      "description": "Pemetaan email Google petugas lapangan ke peran dan TPS tugas"
+    },
+    "/campaign_config/wilayah": {
+      "schema": { "$ref": "#/entities/WilayahConfig" },
+      "description": "Konfigurasi wilayah 12 TPS dan 24 Dusun"
+    },
+    "/campaign_config/evote": {
+      "schema": { "$ref": "#/entities/EVoteConfigDoc" },
+      "description": "Pengaturan bilik E-Voting"
+    },
+    "/campaign_config/quickcount": {
+      "schema": { "$ref": "#/entities/QuickCountConfigDoc" },
+      "description": "Status aktif/tutup menu penginputan Quick Count bagi akun tim lapangan"
+    },
+    "/tps_results/{tpsId}": {
+      "schema": { "$ref": "#/entities/TpsResultDoc" },
+      "description": "Perolehan suara Quick Count dan saksi per TPS"
+    },
+    "/team_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/TeamAccountDoc" },
+      "description": "Akun akses tim dan saksi TPS"
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMemberDoc" },
+      "description": "Direktori personel tim pemenangan"
+    },
+    "/dpt_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/DptEntryDoc" },
+      "description": "Daftar Pemilih Tetap 2027"
+    },
+    "/voters/{voterId}": {
+      "schema": { "$ref": "#/entities/VoterDoc" },
+      "description": "Data dukungan pemilih door-to-door"
+    },
+    "/voter_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/VoterLockDoc" },
+      "description": "Kunci status Sudah Diinput untuk mencegah penginputan ganda antar petugas"
+    },
+    "/agenda_events/{agendaId}": {
+      "schema": { "$ref": "#/entities/AgendaEventDoc" },
+      "description": "Jadwal agenda kampanye"
+    },
+    "/logistics_items/{itemId}": {
+      "schema": { "$ref": "#/entities/LogisticsItemDoc" },
+      "description": "Stok dan distribusi logistik APK"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationDoc" },
+      "description": "Pemberitahuan real-time posko dan lapangan"
+    },
+    "/evote_ballots/{ballotId}": {
+      "schema": { "$ref": "#/entities/EVoteBallotDoc" },
+      "description": "Suara masuk E-Voting"
+    }
+  }
+}

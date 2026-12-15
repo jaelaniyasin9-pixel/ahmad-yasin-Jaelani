@@ -1,0 +1,6 @@
+{
+  "name": "SIMKADES WAKAN 2027",
+  "description": "Sistem Informasi Manajemen Tim Kampanye Pilkades Desa Wakan 2027 untuk pemetaan pemilih, koordinasi relawan, agenda kampanye, aspirasi warga, dan tabulasi cepat saksi TPS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
