@@ -267,6 +267,8 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [isResettingData, setIsResettingData] = useState(false);
 
   useEffect(() => {
     const syncFullscreenState = () => {
@@ -1251,20 +1253,44 @@ export default function App() {
     }
   };
 
-  const handleResetDemoData = () => {
+  const handleConfirmResetAllData = async () => {
     const uid = requireAuthUid();
-    if (!uid) return;
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem('simkades_wakan_2027_evote_device_lock_v1');
-      window.sessionStorage.removeItem('simkades_wakan_2027_evote_device_lock_v1');
+    if (!uid || isResettingData) return;
+    setIsResettingData(true);
+    try {
+      await resetAllCampaignDataInFirestore(uid);
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('simkades_wakan_2027_evote_device_lock_v1');
+        window.sessionStorage.removeItem('simkades_wakan_2027_evote_device_lock_v1');
+      }
+      setVoters(INITIAL_VOTERS);
+      setVoterLocks([]);
+      setDptList(INITIAL_DPT_2027);
+      setTpsConfigs(TPS_CONFIGS);
+      setDusunList(DUSUN_LIST);
+      setTeam(INITIAL_TEAM);
+      setAgenda(INITIAL_AGENDA);
+      setLogistics(INITIAL_LOGISTICS);
+      setTpsResults(INITIAL_TPS_RESULTS);
+      setNotifications(INITIAL_NOTIFICATIONS);
+      setEVoteBallots(INITIAL_EVOTE_BALLOTS);
+      setEVoteConfig(INITIAL_EVOTE_CONFIG);
+      setAccounts(INITIAL_TEAM_ACCOUNTS);
+      setQuickCountFieldOpen(false);
+      writeCachedQuickCountFieldOpen(false);
+      setIsResetConfirmOpen(false);
+      setToast({
+        title: 'Semua Data Input Dikosongkan',
+        body: 'Seluruh data pemilih, hasil TPS, E-Voting, DPT, tim, agenda, dan notifikasi di Firestore telah dikosongkan. Aplikasi siap dipakai.',
+      });
+    } catch {
+      setToast({
+        title: 'Gagal Mengosongkan Sebagian Data',
+        body: 'Periksa koneksi internet Anda lalu coba tekan tombol kosongkan data lagi.',
+      });
+    } finally {
+      setIsResettingData(false);
     }
-    setQuickCountFieldOpen(false);
-    writeCachedQuickCountFieldOpen(false);
-    void resetAllCampaignDataInFirestore(uid);
-    setToast({
-      title: 'Data Aplikasi Direset',
-      body: 'Seluruh data di Firebase Firestore telah dikosongkan dan siap diinput ulang.',
-    });
   };
 
   const handleToggleQuickCountFieldOpen = (nextOpen: boolean) => {
@@ -1406,6 +1432,7 @@ export default function App() {
           isFullscreen={isFullscreen}
           onToggleFullscreen={handleToggleFullscreen}
           onLogout={handleLogout}
+          onRequestResetData={() => setIsResetConfirmOpen(true)}
         />
 
         <div className="flex-1 flex flex-col min-w-0 w-full">
@@ -1568,17 +1595,58 @@ export default function App() {
               {isFullAccessRole(currentRole) && loggedAccount.assignedTps === 'SEMUA' && (
                 <button
                   type="button"
-                  onClick={handleResetDemoData}
+                  onClick={() => setIsResetConfirmOpen(true)}
                   className="inline-flex items-center gap-1.5 text-slate-600 dark:text-sky-200 hover:text-[#0B3D70] dark:hover:text-sky-400 font-medium"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reset ke Data Kosong Awal
+                  Kosongkan Semua Data Input
                 </button>
               )}
             </div>
           </footer>
         </div>
       </div>
+
+      {isResetConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#091C3D] border border-sky-100 dark:border-[#1B3E78] shadow-2xl p-5 space-y-4">
+            <div className="space-y-1.5">
+              <h2
+                id="reset-confirm-title"
+                className="font-display text-base sm:text-lg font-bold text-[#0B3D70] dark:text-[#EFF6FF]"
+              >
+                Kosongkan Semua Data Input?
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-sky-200/85 leading-relaxed">
+                Tindakan ini akan menghapus seluruh data pemilih door-to-door, pengunci anti-ganda, input suara TPS/C1 saksi, suara E-Voting, DPT, daftar anggota tim/akun petugas, agenda, logistik, dan notifikasi di Firestore sehingga aplikasi kembali bersih siap pakai.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button
+                type="button"
+                disabled={isResettingData}
+                onClick={() => setIsResetConfirmOpen(false)}
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1B3E78] text-xs sm:text-sm font-semibold text-slate-700 dark:text-sky-100 hover:bg-slate-50 dark:hover:bg-[#0E2854] disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isResettingData}
+                onClick={() => void handleConfirmResetAllData()}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold disabled:opacity-60"
+              >
+                {isResettingData ? 'Sedang Mengosongkan...' : 'Ya, Kosongkan Sekarang'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div
