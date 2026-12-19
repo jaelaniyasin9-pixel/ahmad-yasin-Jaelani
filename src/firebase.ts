@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  onAuthStateChanged,
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
@@ -32,10 +33,7 @@ const app = initializeApp(FIREBASE_CONFIG);
 function createFirestoreInstance(): Firestore {
   const databaseId = FIREBASE_CONFIG.firestoreDatabaseId || undefined;
   const networkSettings = {
-    experimentalForceLongPolling: true,
-    experimentalLongPollingOptions: {
-      timeoutSeconds: 20,
-    },
+    experimentalAutoDetectLongPolling: true,
   };
   try {
     return initializeFirestore(
@@ -129,9 +127,15 @@ export async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code).toLowerCase()
+        : '';
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
     if (
-      error instanceof Error &&
-      error.message.includes('the client is offline') &&
+      (code === 'unavailable' ||
+        msg.includes('the client is offline') ||
+        msg.includes('could not reach cloud firestore backend')) &&
       (typeof navigator === 'undefined' || navigator.onLine !== false)
     ) {
       console.warn('Firestore connection check: backend belum terjangkau sementara.');
@@ -147,4 +151,10 @@ export async function signOutFirebase() {
   return signOut(auth);
 }
 
-void testConnection();
+let connectionTested = false;
+onAuthStateChanged(auth, (user) => {
+  if (user?.emailVerified && !connectionTested) {
+    connectionTested = true;
+    void testConnection();
+  }
+});
