@@ -48,14 +48,13 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
     return Math.max(sumConfig, registeredDptCount);
   }, [tpsConfigs, registeredDptCount]);
 
-  const activeTotalDpt = savedDptSum > 0 ? savedDptSum : DEFAULT_TARGET_CONFIG.totalDpt;
+  const activeTotalDpt = savedDptSum;
 
   const savedTargetSum = useMemo(() => {
     return tpsConfigs.reduce((acc, t) => acc + Math.max(0, Number(t.targetSuara) || 0), 0);
   }, [tpsConfigs]);
 
-  const activeTargetSuara =
-    savedTargetSum > 0 ? savedTargetSum : DEFAULT_TARGET_CONFIG.targetMenang;
+  const activeTargetSuara = savedTargetSum;
 
   const suaraPasti = useMemo(() => {
     const baseline = tpsConfigs.reduce(
@@ -66,16 +65,20 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
     return baseline + added;
   }, [tpsConfigs, voters]);
 
-  const [dptInput, setDptInput] = useState<string>(String(activeTotalDpt));
+  const [dptInput, setDptInput] = useState<string>(
+    activeTotalDpt > 0 ? String(activeTotalDpt) : ''
+  );
   const [jumlahCalonInput, setJumlahCalonInput] = useState<string>(
     String(DEFAULT_TARGET_CONFIG.jumlahCalon)
   );
   const [asumsiPerCalonInput, setAsumsiPerCalonInput] = useState<string>(
     String(DEFAULT_TARGET_CONFIG.asumsiPerCalon)
   );
-  const [targetInput, setTargetInput] = useState<string>(String(activeTargetSuara));
+  const [targetInput, setTargetInput] = useState<string>(
+    activeTargetSuara > 0 ? String(activeTargetSuara) : ''
+  );
   const [percentInput, setPercentInput] = useState<string>(() =>
-    activeTotalDpt > 0
+    activeTotalDpt > 0 && activeTargetSuara > 0
       ? String(Number(((activeTargetSuara / activeTotalDpt) * 100).toFixed(1)))
       : ''
   );
@@ -84,10 +87,10 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
 
   // Sync when Firestore data updates
   useEffect(() => {
-    setDptInput(String(activeTotalDpt));
-    setTargetInput(String(activeTargetSuara));
+    setDptInput(activeTotalDpt > 0 ? String(activeTotalDpt) : '');
+    setTargetInput(activeTargetSuara > 0 ? String(activeTargetSuara) : '');
     setPercentInput(
-      activeTotalDpt > 0
+      activeTotalDpt > 0 && activeTargetSuara > 0
         ? String(Number(((activeTargetSuara / activeTotalDpt) * 100).toFixed(1)))
         : ''
     );
@@ -186,10 +189,21 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
   };
 
   const handleResetDefault = () => {
-    setDptInput(String(DEFAULT_TARGET_CONFIG.totalDpt));
     setJumlahCalonInput(String(DEFAULT_TARGET_CONFIG.jumlahCalon));
     setAsumsiPerCalonInput(String(DEFAULT_TARGET_CONFIG.asumsiPerCalon));
-    updateTargetAndPct(DEFAULT_TARGET_CONFIG.totalDpt, DEFAULT_TARGET_CONFIG.targetMenang);
+    if (registeredDptCount > 0) {
+      setDptInput(String(registeredDptCount));
+      const nextTarget = calcRemainderTarget(
+        registeredDptCount,
+        DEFAULT_TARGET_CONFIG.jumlahCalon,
+        DEFAULT_TARGET_CONFIG.asumsiPerCalon
+      );
+      updateTargetAndPct(registeredDptCount, nextTarget);
+    } else {
+      setDptInput('');
+      setTargetInput('');
+      setPercentInput('');
+    }
     setFormError(null);
     setSavedNotice(false);
   };
@@ -299,7 +313,7 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
           <p className="text-[11px] text-slate-500 dark:text-sky-300/75 mt-1 tabular-nums">
             {savedDptSum > 0
               ? `${formatNumberID(registeredDptCount)} nama terdaftar di menu DPT`
-              : 'Acuan resmi 5.732 DPT Desa Wakan'}
+              : 'Menunggu impor data DPT'}
           </p>
         </div>
 
@@ -311,9 +325,11 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
             {formatNumberID(activeTargetSuara)}
           </p>
           <p className="text-[11px] text-slate-600 dark:text-sky-200/80 mt-1 tabular-nums">
-            {activeTotalDpt > 0
-              ? `${Number(((activeTargetSuara / activeTotalDpt) * 100).toFixed(1))}% dari total DPT (${savedTargetSum > 0 ? 'tersimpan di Firestore' : 'target default 5 calon'})`
-              : 'Belum diatur'}
+            {activeTotalDpt > 0 && activeTargetSuara > 0
+              ? `${Number(((activeTargetSuara / activeTotalDpt) * 100).toFixed(1))}% dari total DPT (tersimpan di Firestore)`
+              : activeTotalDpt > 0
+              ? 'Belum diatur — silakan isi target suara'
+              : 'Otomatis dihitung setelah impor DPT'}
           </p>
         </div>
 
@@ -392,7 +408,7 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
                 required
                 value={dptInput}
                 onChange={(e) => handleDptChange(e.target.value)}
-                placeholder="5732"
+                placeholder="Otomatis dari impor DPT"
                 className="w-full min-h-[46px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3.5 text-base font-mono font-bold text-[#0B3D70] dark:text-[#EFF6FF] dark:placeholder:text-sky-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
               />
             </div>
@@ -447,7 +463,11 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
               </span>
             </div>
 
-            {isAsumsiValid ? (
+            {parsedDpt === 0 ? (
+              <p className="text-xs text-slate-600 dark:text-sky-200/80">
+                Jumlah DPT masih kosong (0). Impor data DPT di menu <strong>DPT 2027</strong> agar jumlah DPT dan simulasi kemenangan terhitung otomatis, atau isi manual Total DPT Desa di atas.
+              </p>
+            ) : isAsumsiValid ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                 <div className="rounded-xl bg-white dark:bg-[#091C3D] border border-sky-100 dark:border-[#1B3E78] p-3">
                   <p className="text-[11px] text-slate-500 dark:text-sky-300/75">
@@ -579,7 +599,7 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
                 required
                 value={targetInput}
                 onChange={(e) => handleTargetChange(e.target.value)}
-                placeholder="1732"
+                placeholder="0"
                 className="w-full min-h-[46px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3.5 text-base font-mono font-bold text-[#0284C7] dark:text-sky-300 dark:placeholder:text-sky-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
               />
             </div>
@@ -598,7 +618,7 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
                   inputMode="decimal"
                   value={percentInput}
                   onChange={(e) => handlePercentChange(e.target.value)}
-                  placeholder="30.2"
+                  placeholder="0"
                   className="w-full min-h-[46px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] pl-3.5 pr-9 text-base font-mono font-bold text-[#0B3D70] dark:text-[#EFF6FF] dark:placeholder:text-sky-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
                 />
                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-mono font-bold text-slate-400 dark:text-sky-300/75">
@@ -656,7 +676,11 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
               className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] text-xs sm:text-sm font-semibold text-[#0B3D70] dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-[#13356E] transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Reset ke 1.732 (5.732 DPT)</span>
+              <span>
+                {registeredDptCount > 0
+                  ? `Pakai DPT Impor (${formatNumberID(registeredDptCount)})`
+                  : 'Kosongkan Form'}
+              </span>
             </button>
             <button
               type="submit"

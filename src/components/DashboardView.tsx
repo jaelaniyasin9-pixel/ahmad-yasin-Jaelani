@@ -296,7 +296,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {formatNumberID(stats.totalDpt)}
             </p>
             <p className="text-[11px] sm:text-xs text-slate-600 dark:text-sky-200/80 mt-1 sm:mt-1.5 tabular-nums">
-              {stats.byTps.length} TPS · {stats.byDusun.length} Dusun
+              {stats.totalDpt > 0
+                ? `${stats.byTps.length} TPS · ${stats.byDusun.length} Dusun`
+                : 'Menunggu impor DPT'}
             </p>
           </div>
 

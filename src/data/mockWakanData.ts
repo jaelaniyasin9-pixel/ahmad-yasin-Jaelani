@@ -33,11 +33,11 @@ export const CANDIDATE_INFO = {
 };
 
 export const DEFAULT_TARGET_CONFIG = {
-  totalDpt: 5732,
+  totalDpt: 0,
   jumlahCalon: 5,
   asumsiPerCalon: 1000,
-  sisaSuara: 732,
-  targetMenang: 1732,
+  sisaSuara: 0,
+  targetMenang: 0,
 };
 
 export const DUSUN_LIST: DusunName[] = [

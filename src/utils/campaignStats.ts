@@ -200,12 +200,7 @@ export function computeCampaignStats(
 
   const isVillageWide = (!filterTps || filterTps === 'SEMUA') && !filterDusun;
   const rawSumDpt = byTps.reduce((acc, t) => acc + t.dpt, 0);
-  const totalDpt =
-    rawSumDpt > 0
-      ? rawSumDpt
-      : isVillageWide
-      ? DEFAULT_TARGET_CONFIG.totalDpt
-      : 0;
+  const totalDpt = rawSumDpt;
   const configuredTotalTarget = activeConfigs.reduce(
     (acc, cfg) => acc + Math.max(0, Number(cfg.targetSuara) || 0),
     0
