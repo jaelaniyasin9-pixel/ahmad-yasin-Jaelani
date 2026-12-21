@@ -332,7 +332,7 @@ export const EVotingView: React.FC<EVotingViewProps> = ({
     return tpsConfigs.map((cfg) => {
       const tpsBallots = ballots.filter((b) => b.tps === cfg.nomor);
       const dptRegistered = dptList.filter((d) => d.tps === cfg.nomor).length;
-      const dptCapacity = Math.max(cfg.dpt, dptRegistered);
+      const dptCapacity = dptRegistered;
       const countsByCandidate: Record<string, number> = {};
       for (const cand of candidates) {
         countsByCandidate[cand.nomorUrut] = tpsBallots.filter(
@@ -1427,8 +1427,7 @@ export const EVotingView: React.FC<EVotingViewProps> = ({
   // ==========================
   // ADMIN / CALON KADES VIEW
   // ==========================
-  const totalDpt = tpsConfigs.reduce((sum, t) => sum + Math.max(0, t.dpt), 0);
-  const effectiveDpt = Math.max(totalDpt, dptList.length);
+  const effectiveDpt = dptList.length;
   const participationPct =
     effectiveDpt > 0 ? Math.round((ballots.length / effectiveDpt) * 1000) / 10 : 0;
 

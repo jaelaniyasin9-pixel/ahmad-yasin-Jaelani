@@ -72,10 +72,8 @@ export const TpsTabulationView: React.FC<TpsTabulationViewProps> = ({
     return tpsResults;
   }, [tpsResults, isSaksiRestricted, assignedSaksiTps]);
 
-  const getEffectiveDpt = (tpsNomor: string, fallbackDpt: number) => {
-    const cfgDpt = tpsConfigs.find((t) => t.nomor === tpsNomor)?.dpt ?? fallbackDpt;
-    const listCount = dptList.filter((d) => d.tps === tpsNomor).length;
-    return Math.max(cfgDpt, listCount);
+  const getEffectiveDpt = (tpsNomor: string, _fallbackDpt?: number) => {
+    return dptList.filter((d) => d.tps === tpsNomor).length;
   };
 
   const [selectedTps, setSelectedTps] = useState<TpsResult | null>(null);

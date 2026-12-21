@@ -82,7 +82,7 @@ export function computeCampaignStats(
     const addedKomp = tpsVoters.filter((v) => v.status === 'kompetitor').length;
 
     const dptFromList = dptList.filter((d) => d.tps === cfg.nomor).length;
-    const effectiveDpt = Math.max(cfg.dpt, dptFromList);
+    const effectiveDpt = dptFromList;
 
     const rawPasti = cfg.baselinePasti + addedPasti;
     const rawRagu = cfg.baselineRagu + addedRagu;
@@ -110,7 +110,12 @@ export function computeCampaignStats(
       dusuns: cfg.dusuns,
       lokasi: cfg.lokasi,
       dpt: effectiveDpt,
-      targetSuara: cfg.targetSuara > 0 ? cfg.targetSuara : effectiveDpt > 0 ? Math.floor(effectiveDpt / 2) + 1 : 0,
+      targetSuara:
+        effectiveDpt > 0
+          ? cfg.targetSuara > 0 && cfg.targetSuara <= effectiveDpt
+            ? cfg.targetSuara
+            : Math.floor(effectiveDpt / 2) + 1
+          : 0,
       pasti,
       ragu,
       belumMenentukan,
@@ -160,9 +165,14 @@ export function computeCampaignStats(
     const addedKomp = dusunVoters.filter((v) => v.status === 'kompetitor').length;
 
     const dptFromList = dptList.filter((d) => d.dusun === dusun).length;
-    const dpt = Math.max(split(cfg.dpt), dptFromList);
+    const dpt = dptFromList;
     const splitTarget = split(cfg.targetSuara);
-    const targetSuara = splitTarget > 0 ? splitTarget : dpt > 0 ? Math.floor(dpt / 2) + 1 : 0;
+    const targetSuara =
+      dpt > 0
+        ? splitTarget > 0 && splitTarget <= dpt
+          ? splitTarget
+          : Math.floor(dpt / 2) + 1
+        : 0;
 
     const rawPasti = split(cfg.baselinePasti) + addedPasti;
     const rawRagu = split(cfg.baselineRagu) + addedRagu;
@@ -205,7 +215,8 @@ export function computeCampaignStats(
     (acc, cfg) => acc + Math.max(0, Number(cfg.targetSuara) || 0),
     0
   );
-  const isCustomTarget = configuredTotalTarget > 0;
+  const isCustomTarget =
+    totalDpt > 0 && configuredTotalTarget > 0 && configuredTotalTarget <= totalDpt;
   const defaultFiveCandidateTarget =
     totalDpt >= DEFAULT_TARGET_CONFIG.jumlahCalon * DEFAULT_TARGET_CONFIG.asumsiPerCalon
       ? DEFAULT_TARGET_CONFIG.asumsiPerCalon +
@@ -213,13 +224,14 @@ export function computeCampaignStats(
       : totalDpt > 0
       ? Math.floor(totalDpt / DEFAULT_TARGET_CONFIG.jumlahCalon) + 1
       : 0;
-  const targetMenang = isCustomTarget
-    ? configuredTotalTarget
-    : isVillageWide
-    ? defaultFiveCandidateTarget
-    : totalDpt > 0
-    ? Math.floor(totalDpt / DEFAULT_TARGET_CONFIG.jumlahCalon) + 1
-    : 0;
+  const targetMenang =
+    totalDpt === 0
+      ? 0
+      : isCustomTarget
+      ? configuredTotalTarget
+      : isVillageWide
+      ? defaultFiveCandidateTarget
+      : Math.floor(totalDpt / DEFAULT_TARGET_CONFIG.jumlahCalon) + 1;
   const persenTargetDariDpt =
     totalDpt > 0 ? Number(((targetMenang / totalDpt) * 100).toFixed(1)) : 0;
   const suaraTerkunci = byTps.reduce((acc, t) => acc + t.pasti, 0);

@@ -348,7 +348,7 @@ export const QuickCountView: React.FC<QuickCountViewProps> = ({
       const dptEntriesCount = dptInTps.length;
       const dptL = dptInTps.filter((d) => d.jenisKelamin === 'L').length;
       const dptP = dptInTps.filter((d) => d.jenisKelamin === 'P').length;
-      const effectiveDpt = Math.max(cfg.dpt, dptEntriesCount);
+      const effectiveDpt = dptEntriesCount;
 
       const ballotsInTps = eVoteBallots.filter((b) => b.tps === cfg.nomor);
       const eVotePerCalon: Record<string, number> = {};

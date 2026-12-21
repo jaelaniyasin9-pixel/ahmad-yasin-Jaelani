@@ -43,10 +43,7 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
 }) => {
   const registeredDptCount = dptList.length;
 
-  const savedDptSum = useMemo(() => {
-    const sumConfig = tpsConfigs.reduce((acc, t) => acc + Math.max(0, Number(t.dpt) || 0), 0);
-    return Math.max(sumConfig, registeredDptCount);
-  }, [tpsConfigs, registeredDptCount]);
+  const savedDptSum = registeredDptCount;
 
   const activeTotalDpt = savedDptSum;
 
@@ -54,7 +51,10 @@ export const TargetSuaraView: React.FC<TargetSuaraViewProps> = ({
     return tpsConfigs.reduce((acc, t) => acc + Math.max(0, Number(t.targetSuara) || 0), 0);
   }, [tpsConfigs]);
 
-  const activeTargetSuara = savedTargetSum;
+  const activeTargetSuara =
+    activeTotalDpt > 0 && savedTargetSum > 0 && savedTargetSum <= activeTotalDpt
+      ? savedTargetSum
+      : 0;
 
   const suaraPasti = useMemo(() => {
     const baseline = tpsConfigs.reduce(

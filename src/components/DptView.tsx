@@ -255,9 +255,7 @@ export const DptView: React.FC<DptViewProps> = ({
     });
   }, [scopedDpt, voters, voterLocks, eVoteBallots]);
 
-  const officialDptTotal = useMemo(() => {
-    return allowedTpsList.reduce((acc, cfg) => acc + cfg.dpt, 0);
-  }, [allowedTpsList]);
+  const officialDptTotal = enrichedDpt.length;
 
   const stats = useMemo(() => {
     const total = enrichedDpt.length;
