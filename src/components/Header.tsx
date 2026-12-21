@@ -356,7 +356,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <div>
                       <p>Login / Ganti Akun</p>
                       <p className="text-[11px] font-normal text-slate-500 dark:text-sky-300/75">
-                        Masuk menggunakan akun Calon Kades, Admin, Kordus, atau Saksi
+                        Masuk sebagai Calon Kades, Admin Utama, atau Admin Input 1–5
                       </p>
                     </div>
                   </button>

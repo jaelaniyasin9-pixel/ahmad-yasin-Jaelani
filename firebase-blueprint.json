@@ -171,6 +171,8 @@
         "kandidatLainNama": { "type": "string", "maxLength": 140 },
         "aspirasi": { "type": "string", "maxLength": 500 },
         "perekrut": { "type": "string", "maxLength": 120 },
+        "operatorInput": { "type": "string", "maxLength": 120 },
+        "updatedByOperator": { "type": "string", "maxLength": 120 },
         "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

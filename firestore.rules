@@ -244,7 +244,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'dptId', 'nama', 'usia', 'dusun', 'rt', 'tps', 'kategori',
           'status', 'kandidatLainNomor', 'kandidatLainNama', 'aspirasi',
-          'perekrut', 'createdByUid', 'updatedAt'
+          'perekrut', 'operatorInput', 'updatedByOperator', 'createdByUid', 'updatedAt'
         ]) &&
         (!('dptId' in data) || isBoundedString(data.dptId, 0, 128)) &&
         isBoundedString(data.nama, 1, 140) &&
@@ -258,6 +258,8 @@ service cloud.firestore {
         (!('kandidatLainNama' in data) || isBoundedString(data.kandidatLainNama, 0, 140)) &&
         isBoundedString(data.aspirasi, 0, 500) &&
         isBoundedString(data.perekrut, 0, 120) &&
+        (!('operatorInput' in data) || isBoundedString(data.operatorInput, 0, 120)) &&
+        (!('updatedByOperator' in data) || isBoundedString(data.updatedByOperator, 0, 120)) &&
         isValidId(data.createdByUid) &&
         data.updatedAt == request.time;
     }
@@ -526,7 +528,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'dptId', 'nama', 'usia', 'dusun', 'rt', 'tps', 'kategori',
           'status', 'kandidatLainNomor', 'kandidatLainNama', 'aspirasi',
-          'perekrut', 'updatedAt'
+          'perekrut', 'updatedByOperator', 'updatedAt'
         ]);
       allow delete: if isValidId(voterId) && isVerifiedUser() &&
         (isAdmin() || existing().createdByUid == request.auth.uid);

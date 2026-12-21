@@ -192,6 +192,7 @@ export default function App() {
 
   const [accounts, setAccounts] = useState<TeamAccount[]>(INITIAL_TEAM_ACCOUNTS);
   const [accountsLoadedFromFirestore, setAccountsLoadedFromFirestore] = useState(false);
+  const [authAccessDenied, setAuthAccessDenied] = useState(false);
   const [loggedAccountId, setLoggedAccountId] = useState<string | null>(
     () => initialSession?.accountId ?? null
   );
@@ -323,9 +324,11 @@ export default function App() {
         setLoggedAccountId(null);
         setCachedLoggedAccount(null);
         setAccountsLoadedFromFirestore(false);
+        setAuthAccessDenied(false);
         setVoterLocks([]);
         clearPersistedTeamSession();
       } else {
+        setAuthAccessDenied(false);
         const persisted = readPersistedTeamSession();
         if (persisted?.firebaseUid && persisted.firebaseUid !== user.uid) {
           setLoggedAccountId(null);
@@ -343,6 +346,18 @@ export default function App() {
     }
 
     const unsubscribeFirestore = subscribeToCampaignFirestore(firebaseUser, {
+      onAuthProfileResolved: ({ isAdmin, officerAccount }) => {
+        if (!isAdmin && !officerAccount) {
+          setAuthAccessDenied(true);
+          setAccounts([]);
+          setAccountsLoadedFromFirestore(true);
+          setLoggedAccountId(null);
+          setCachedLoggedAccount(null);
+          clearPersistedTeamSession();
+        } else {
+          setAuthAccessDenied(false);
+        }
+      },
       onWilayah: (nextConfigs, nextDusuns) => {
         setTpsConfigs(nextConfigs);
         setDusunList(nextDusuns);
@@ -358,6 +373,7 @@ export default function App() {
         setTpsResults(nextResults);
       },
       onAccounts: (nextAccounts) => {
+        setAuthAccessDenied(false);
         setAccounts(nextAccounts);
         setAccountsLoadedFromFirestore(true);
 
@@ -509,6 +525,7 @@ export default function App() {
     setLoggedAccountId(null);
     setCachedLoggedAccount(null);
     setAccountsLoadedFromFirestore(false);
+    setAuthAccessDenied(false);
     setVoterLocks([]);
     clearPersistedTeamSession();
     setIsNotifOpen(false);
@@ -1384,6 +1401,7 @@ export default function App() {
               : null
           }
           firebaseAuthReady={firebaseAuthReady}
+          authAccessDenied={authAccessDenied}
           onSignInGoogle={handleSignInGoogle}
           onSignOutGoogle={handleSignOutGoogle}
         />
@@ -1571,6 +1589,7 @@ export default function App() {
             tpsResults={tpsResults}
             tpsConfigs={tpsConfigs}
             dptList={dptList}
+            voters={voters}
             onSaveTpsResult={handleSaveTpsResult}
             onClearSingleTpsResult={handleClearSingleTpsResult}
             onResetAllTpsResults={handleResetAllTpsResults}

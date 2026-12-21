@@ -26,12 +26,53 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
   currentAccount,
   onLoginSuccess,
 }) => {
-  const [selectedTps, setSelectedTps] = useState<string>('SEMUA');
+  const loginTargetOptions = React.useMemo(() => {
+    const defaultTargets = [
+      { id: 'acc-cakades', label: 'Calon Kades — Akses Penuh', username: 'calon.kades', isFull: true },
+      { id: 'acc-admin-input-1', label: 'Admin Input 1', username: 'admin.input1', isFull: false },
+      { id: 'acc-admin-input-2', label: 'Admin Input 2', username: 'admin.input2', isFull: false },
+      { id: 'acc-admin-input-3', label: 'Admin Input 3', username: 'admin.input3', isFull: false },
+      { id: 'acc-admin-input-4', label: 'Admin Input 4', username: 'admin.input4', isFull: false },
+      { id: 'acc-admin-input-5', label: 'Admin Input 5', username: 'admin.input5', isFull: false },
+    ];
+    return defaultTargets.map((item) => {
+      const matched = accounts.find(
+        (a) => a.id === item.id || a.username.toLowerCase() === item.username
+      );
+      return {
+        value: item.id,
+        label: item.isFull
+          ? 'Calon Kades — Akses Penuh'
+          : matched?.namaKetua || item.label,
+        username: matched?.username || item.username,
+        aktif: matched ? matched.aktif : true,
+      };
+    });
+  }, [accounts]);
+
+  const [selectedTarget, setSelectedTarget] = useState<string>('ADMIN_UTAMA');
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const pinInputRef = React.useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
+
+  const handleTargetChange = (value: string) => {
+    setSelectedTarget(value);
+    setErrorMsg(null);
+    const matchedOpt = loginTargetOptions.find((o) => o.value === value);
+    if (matchedOpt) {
+      setUsername(matchedOpt.username);
+      setPin('');
+      window.setTimeout(() => pinInputRef.current?.focus(), 20);
+    } else {
+      const wasPreset = loginTargetOptions.some(
+        (o) => o.username.toLowerCase() === username.trim().toLowerCase()
+      );
+      if (wasPreset) setUsername('');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +80,7 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
     const account = accounts.find((a) => a.username.toLowerCase() === normUser);
 
     if (!account) {
-      setErrorMsg('Username atau kode tim tidak ditemukan.');
+      setErrorMsg('Username atau kode akun tidak ditemukan.');
       return;
     }
     if (!account.aktif) {
@@ -47,29 +88,15 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
       return;
     }
     if (account.pin !== pin.trim()) {
-      setErrorMsg('PIN akses tidak sesuai. Periksa kembali PIN tim Anda.');
+      setErrorMsg('PIN akses tidak sesuai. Periksa kembali PIN akun Anda.');
       return;
-    }
-
-    if (account.assignedTps !== 'SEMUA') {
-      if (selectedTps === 'SEMUA') {
-        setErrorMsg(
-          `Akses ditolak: Akun "${account.namaTim}" hanya diizinkan login di ${account.assignedTps}, bukan Posko Pusat Admin.`
-        );
-        return;
-      }
-      if (selectedTps !== account.assignedTps) {
-        setErrorMsg(
-          `Akses ditolak: Akun "${account.namaTim}" ditetapkan Admin hanya untuk ${account.assignedTps}.`
-        );
-        return;
-      }
     }
 
     setErrorMsg(null);
     setUsername('');
     setPin('');
-    onLoginSuccess(account, selectedTps);
+    setSelectedTarget('ADMIN_UTAMA');
+    onLoginSuccess(account, account.assignedTps);
     onClose();
   };
 
@@ -116,26 +143,23 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
             )}
 
             <div>
-              <label htmlFor="ql-tps" className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1">
-                Pilih TPS / Posko Tujuan Login
+              <label htmlFor="ql-target" className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1">
+                Pilih Login Sebagai
               </label>
               <div className="relative">
                 <MapPin className="w-4 h-4 text-slate-400 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
-                  id="ql-tps"
-                  value={selectedTps}
-                  onChange={(e) => {
-                    setSelectedTps(e.target.value);
-                    setErrorMsg(null);
-                  }}
+                  id="ql-target"
+                  value={selectedTarget}
+                  onChange={(e) => handleTargetChange(e.target.value)}
                   className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-[#224E94] bg-white dark:bg-[#0E2854] pl-9 pr-3 text-xs sm:text-sm font-medium text-slate-900 dark:text-[#EFF6FF]"
                 >
-                  <option value="SEMUA">
-                    Posko Induk Pusat — Calon Kades / Admin / Kordus (Semua {tpsConfigs.length} TPS)
+                  <option value="ADMIN_UTAMA">
+                    Admin Utama / Posko Pusat (Semua {tpsConfigs.length} TPS)
                   </option>
-                  {tpsConfigs.map((t) => (
-                    <option key={t.id} value={t.nomor}>
-                      {t.nomor} — Dusun {t.dusuns.join(' & ')}
+                  {loginTargetOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value} disabled={!opt.aktif}>
+                      {opt.label} ({opt.username}){!opt.aktif ? ' — Nonaktif' : ''}
                     </option>
                   ))}
                 </select>
@@ -145,7 +169,7 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="ql-user" className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1">
-                  Username / Kode Tim
+                  Username Akun
                 </label>
                 <div className="relative">
                   <Users className="w-4 h-4 text-slate-400 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -158,7 +182,7 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
                       setUsername(e.target.value);
                       setErrorMsg(null);
                     }}
-                    placeholder="Contoh: tim.tps01"
+                    placeholder="Contoh: admin.input1"
                     className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-[#224E94] dark:bg-[#0E2854] dark:text-[#EFF6FF] dark:placeholder:text-sky-400/60 pl-9 pr-3 text-sm"
                   />
                 </div>
@@ -171,6 +195,7 @@ export const QuickLoginModal: React.FC<QuickLoginModalProps> = ({
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-slate-400 dark:text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    ref={pinInputRef}
                     id="ql-pin"
                     type="password"
                     required

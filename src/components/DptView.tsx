@@ -9,6 +9,7 @@ import {
   Edit3,
   FileSpreadsheet,
   FileText,
+  FileType,
   Layers,
   Lock,
   Plus,
@@ -18,6 +19,18 @@ import {
   Vote,
   X,
 } from 'lucide-react';
+import {
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+} from 'docx';
+import mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
 import { DUSUN_LIST, TPS_CONFIGS } from '../data/mockWakanData';
 import {
@@ -33,6 +46,12 @@ import {
 } from '../types/campaign';
 import { formatNumberID } from '../utils/notifications';
 import { isFullAccessRole } from '../utils/permissions';
+import {
+  AGE_RANGE_PRESETS,
+  AgeRangePreset,
+  isAgeFilterActive,
+  matchesAgeRange,
+} from '../utils/ageFilter';
 
 interface DptViewProps {
   currentRole: UserRole;
@@ -159,6 +178,12 @@ export const DptView: React.FC<DptViewProps> = ({
   const [filterStatus, setFilterStatus] = useState<
     'Semua' | 'belum' | 'sudah' | 'evoted' | 'belum_evote'
   >('Semua');
+  const [filterSupportStatus, setFilterSupportStatus] = useState<
+    'Semua' | 'belum_didata' | 'pasti' | 'ragu' | 'belum_menentukan' | 'kompetitor'
+  >('Semua');
+  const [filterAgeRange, setFilterAgeRange] = useState<AgeRangePreset>('Semua');
+  const [ageMin, setAgeMin] = useState('');
+  const [ageMax, setAgeMax] = useState('');
   const [exportDone, setExportDone] = useState(false);
   const [importFeedback, setImportFeedback] = useState<{
     type: 'success' | 'error';
@@ -168,6 +193,7 @@ export const DptView: React.FC<DptViewProps> = ({
   const importMenuRef = useRef<HTMLDivElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
   const excelInputRef = useRef<HTMLInputElement | null>(null);
+  const wordInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isImportMenuOpen) return;
@@ -239,12 +265,31 @@ export const DptView: React.FC<DptViewProps> = ({
     const belum = total - sudah;
     const eVoted = enrichedDpt.filter((item) => item.hasEVoted).length;
     const belumEVote = total - eVoted;
-    return { total, sudah, belum, eVoted, belumEVote };
+    const pasti = enrichedDpt.filter((item) => item.enteredStatus === 'pasti').length;
+    const ragu = enrichedDpt.filter((item) => item.enteredStatus === 'ragu').length;
+    const belumMenentukan = enrichedDpt.filter(
+      (item) =>
+        item.enteredStatus === 'belum_menentukan' || item.enteredStatus === 'belum'
+    ).length;
+    const kompetitor = enrichedDpt.filter(
+      (item) => item.enteredStatus === 'kompetitor'
+    ).length;
+    return {
+      total,
+      sudah,
+      belum,
+      eVoted,
+      belumEVote,
+      pasti,
+      ragu,
+      belumMenentukan,
+      kompetitor,
+    };
   }, [enrichedDpt]);
 
   const filteredDpt = useMemo(() => {
     const q = normalizeText(search);
-    return enrichedDpt.filter(({ entry, isEntered, hasEVoted }) => {
+    return enrichedDpt.filter(({ entry, isEntered, enteredStatus, enteredPerekrut, hasEVoted }) => {
       if (filterDusun !== 'Semua' && entry.dusun !== filterDusun) return false;
       if (filterRt !== 'Semua' && entry.rt !== filterRt) return false;
       if (filterTps !== 'Semua' && entry.tps !== filterTps) return false;
@@ -252,13 +297,34 @@ export const DptView: React.FC<DptViewProps> = ({
       if (filterStatus === 'belum' && isEntered) return false;
       if (filterStatus === 'evoted' && !hasEVoted) return false;
       if (filterStatus === 'belum_evote' && hasEVoted) return false;
+      if (filterSupportStatus !== 'Semua') {
+        if (filterSupportStatus === 'belum_didata') {
+          if (isEntered) return false;
+        } else if (filterSupportStatus === 'belum_menentukan') {
+          if (enteredStatus !== 'belum_menentukan' && enteredStatus !== 'belum') return false;
+        } else if (enteredStatus !== filterSupportStatus) {
+          return false;
+        }
+      }
+      if (!matchesAgeRange(entry.usia, filterAgeRange, ageMin, ageMax)) return false;
       if (q) {
-        const hay = `${entry.nama} ${entry.noUrutDpt} ${entry.dusun} ${entry.tps} ${entry.nikSuffix}`.toLowerCase();
+        const hay = `${entry.nama} ${entry.noUrutDpt} ${entry.dusun} ${entry.tps} ${entry.nikSuffix} ${entry.usia} ${enteredPerekrut || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [enrichedDpt, filterDusun, filterRt, filterTps, filterStatus, search]);
+  }, [
+    enrichedDpt,
+    filterDusun,
+    filterRt,
+    filterTps,
+    filterStatus,
+    filterSupportStatus,
+    filterAgeRange,
+    ageMin,
+    ageMax,
+    search,
+  ]);
 
   const openAddModal = () => {
     setEditingDptId(null);
@@ -437,6 +503,96 @@ export const DptView: React.FC<DptViewProps> = ({
     XLSX.writeFile(workbook, `template-impor-dpt-wakan-2027.xlsx`);
   };
 
+  const handleDownloadWordTemplate = async () => {
+    setIsImportMenuOpen(false);
+    const defaultDusun = allowedDusuns[0] || 'Wakan Timur';
+    const defaultTps =
+      tpsConfigs.find((t) => t.dusuns.includes(defaultDusun))?.nomor ||
+      allowedTpsList[0]?.nomor ||
+      'TPS 01';
+
+    const headers = [
+      'No Urut DPT',
+      'Nama Pemilih',
+      'L/P',
+      'Usia',
+      '4 Digit Akhir NIK',
+      'Dusun',
+      'RT',
+      'TPS',
+    ];
+    const sampleRows = [
+      ['0001', 'Lalu Ahmad Fauzi', 'L', '34', '1234', defaultDusun, '01', defaultTps],
+      ['0002', 'Baiq Siti Rahmawati', 'P', '29', '5678', defaultDusun, '02', defaultTps],
+    ];
+
+    const doc = new Document({
+      sections: [
+        {
+          children: [
+            new Paragraph({
+              text: 'TEMPLATE IMPOR DPT DESA WAKAN 2027',
+              heading: HeadingLevel.HEADING_2,
+              spacing: { after: 120 },
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: 'Isi data pemilih pada tabel di bawah ini (jangan ubah judul kolom), lalu simpan sebagai file Word (.docx) dan impor melalui menu Data DPT.',
+                  size: 20,
+                }),
+              ],
+              spacing: { after: 200 },
+            }),
+            new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              rows: [
+                new TableRow({
+                  tableHeader: true,
+                  children: headers.map(
+                    (h) =>
+                      new TableCell({
+                        children: [
+                          new Paragraph({
+                            children: [new TextRun({ text: h, bold: true, size: 18 })],
+                          }),
+                        ],
+                      })
+                  ),
+                }),
+                ...sampleRows.map(
+                  (row) =>
+                    new TableRow({
+                      children: row.map(
+                        (cell) =>
+                          new TableCell({
+                            children: [
+                              new Paragraph({
+                                children: [new TextRun({ text: cell, size: 18 })],
+                              }),
+                            ],
+                          })
+                      ),
+                    })
+                ),
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'template-impor-dpt-wakan-2027.docx');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const parseCsvLine = (line: string, delimiter: string): string[] => {
     const cells: string[] = [];
     let current = '';
@@ -461,9 +617,59 @@ export const DptView: React.FC<DptViewProps> = ({
     return cells;
   };
 
+  const extractRowsFromWordDocx = async (buffer: ArrayBuffer): Promise<string[][]> => {
+    const { value: html } = await mammoth.convertToHtml({ arrayBuffer: buffer });
+    const parsedDoc = new DOMParser().parseFromString(html, 'text/html');
+    const cleanCellText = (text: string | null | undefined) =>
+      (text || '').replace(/\s+/g, ' ').trim();
+
+    const tables = Array.from(parsedDoc.querySelectorAll('table'));
+    const wideTables = tables.filter((table) => {
+      const trs = Array.from(table.querySelectorAll('tr'));
+      return trs.some((tr) => tr.querySelectorAll('th, td').length >= 3);
+    });
+    const candidateTables = wideTables.length > 0 ? wideTables : tables;
+
+    const tableRows: string[][] = [];
+    for (const table of candidateTables) {
+      const trs = Array.from(table.querySelectorAll('tr'));
+      for (const tr of trs) {
+        const cells = Array.from(tr.querySelectorAll('th, td')).map((cell) =>
+          cleanCellText(cell.textContent)
+        );
+        if (cells.some((c) => c.length > 0)) {
+          tableRows.push(cells);
+        }
+      }
+    }
+
+    if (tableRows.length > 0) {
+      return tableRows;
+    }
+
+    // Fallback jika dokumen Word berupa baris teks terpisah (tab / ; / | / ,)
+    const lines = Array.from(parsedDoc.querySelectorAll('p, li'))
+      .map((el) => cleanCellText(el.textContent))
+      .filter(Boolean);
+    if (lines.length === 0) return [];
+
+    const sampleLine = lines.find((l) => /[\t;|,]/.test(l)) || lines[0];
+    const delimiter = sampleLine.includes('\t')
+      ? '\t'
+      : sampleLine.includes(';')
+      ? ';'
+      : sampleLine.includes('|')
+      ? '|'
+      : ',';
+
+    return lines
+      .map((line) => parseCsvLine(line, delimiter))
+      .filter((row) => row.length >= 2 && row.some((c) => c.length > 0));
+  };
+
   const handleDptFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    preferredSource: 'csv' | 'excel'
+    preferredSource: 'csv' | 'excel' | 'word'
   ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -471,15 +677,32 @@ export const DptView: React.FC<DptViewProps> = ({
     if (!file) return;
 
     const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.doc') && !lowerName.endsWith('.docx')) {
+      setImportFeedback({
+        type: 'error',
+        message:
+          'Format .doc lama belum didukung langsung. Silakan buka file di Microsoft Word, pilih Simpan Sebagai (Save As) format .docx, lalu impor kembali.',
+      });
+      return;
+    }
+
+    const isWordFile =
+      lowerName.endsWith('.docx') ||
+      (preferredSource === 'word' && !lowerName.endsWith('.csv') && !lowerName.endsWith('.xlsx') && !lowerName.endsWith('.xls'));
     const isExcelFile =
-      lowerName.endsWith('.xlsx') ||
-      lowerName.endsWith('.xls') ||
-      (preferredSource === 'excel' && !lowerName.endsWith('.csv'));
+      !isWordFile &&
+      (lowerName.endsWith('.xlsx') ||
+        lowerName.endsWith('.xls') ||
+        (preferredSource === 'excel' && !lowerName.endsWith('.csv')));
+    const sourceLabel = isWordFile ? 'Word (.docx)' : isExcelFile ? 'Excel' : 'CSV';
 
     let rawRows: string[][] = [];
 
     try {
-      if (isExcelFile) {
+      if (isWordFile) {
+        const buffer = await file.arrayBuffer();
+        rawRows = await extractRowsFromWordDocx(buffer);
+      } else if (isExcelFile) {
         const buffer = await file.arrayBuffer();
         const workbook = XLSX.read(buffer, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
@@ -527,7 +750,7 @@ export const DptView: React.FC<DptViewProps> = ({
     } catch {
       setImportFeedback({
         type: 'error',
-        message: `Gagal membaca file ${isExcelFile ? 'Excel' : 'CSV'}. Pastikan format file tidak rusak (.xlsx, .xls, atau .csv).`,
+        message: `Gagal membaca file ${sourceLabel}. Pastikan format file tidak rusak (.docx, .xlsx, .xls, atau .csv).`,
       });
       return;
     }
@@ -535,14 +758,16 @@ export const DptView: React.FC<DptViewProps> = ({
     if (rawRows.length === 0) {
       setImportFeedback({
         type: 'error',
-        message: `File ${isExcelFile ? 'Excel' : 'CSV'} kosong atau tidak memiliki baris data pemilih.`,
+        message: isWordFile
+          ? 'File Word (.docx) tidak memuat tabel atau baris daftar pemilih yang dapat dibaca.'
+          : `File ${sourceLabel} kosong atau tidak memiliki baris data pemilih.`,
       });
       return;
     }
 
-    // Lewati baris judul tunggal di bagian atas file Excel (jika ada), lalu cari header kolom
+    // Lewati baris judul di bagian atas file (jika ada), lalu cari header kolom
     let headerIdx = -1;
-    for (let i = 0; i < Math.min(rawRows.length, 5); i += 1) {
+    for (let i = 0; i < Math.min(rawRows.length, 15); i += 1) {
       const normalizedRow = rawRows[i].map((c) => normalizeText(c));
       const hasNamaHeader = normalizedRow.some((c) => c.includes('nama'));
       const hasOtherHeader = normalizedRow.some(
@@ -647,7 +872,13 @@ export const DptView: React.FC<DptViewProps> = ({
       }
 
       rawNama = rawNama.trim();
-      if (!rawNama || normalizeText(rawNama) === 'nama' || normalizeText(rawNama) === 'nama pemilih') {
+      const normalizedNama = normalizeText(rawNama);
+      const isRepeatedHeaderRow =
+        normalizedNama === 'nama' ||
+        normalizedNama === 'nama pemilih' ||
+        normalizedNama === 'nama lengkap' ||
+        normalizedNama === 'nama warga';
+      if (!rawNama || isRepeatedHeaderRow) {
         continue;
       }
 
@@ -716,14 +947,13 @@ export const DptView: React.FC<DptViewProps> = ({
         type: 'error',
         message:
           skippedDuplicates > 0
-            ? `Semua ${skippedDuplicates} data di file ${isExcelFile ? 'Excel' : 'CSV'} sudah terdaftar di DPT.`
+            ? `Semua ${skippedDuplicates} data di file ${sourceLabel} sudah terdaftar di DPT.`
             : `Tidak ada baris DPT baru yang valid. Pastikan kolom berisi: Nama, L/P, Usia, Dusun, RT.`,
       });
       return;
     }
 
     onImportDptEntries(parsedEntries);
-    const sourceLabel = isExcelFile ? 'Excel' : 'CSV';
     const dupNote = skippedDuplicates > 0 ? ` (${skippedDuplicates} duplikat dilewati)` : '';
     setImportFeedback({
       type: 'success',
@@ -763,6 +993,13 @@ export const DptView: React.FC<DptViewProps> = ({
             onChange={(e) => void handleDptFileUpload(e, 'excel')}
             className="hidden"
           />
+          <input
+            ref={wordInputRef}
+            type="file"
+            accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={(e) => void handleDptFileUpload(e, 'word')}
+            className="hidden"
+          />
           {isAdmin && onOpenWilayahEditor && (
             <button
               type="button"
@@ -783,7 +1020,7 @@ export const DptView: React.FC<DptViewProps> = ({
                 className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#091C3D] text-[#0B3D70] dark:text-sky-100 text-xs sm:text-sm font-semibold hover:bg-sky-50 dark:hover:bg-[#0E2854] transition-colors"
               >
                 <Upload className="w-4 h-4 text-[#0B4A82] dark:text-sky-400" />
-                <span>Impor DPT (CSV / Excel)</span>
+                <span>Impor DPT (Word / Excel / CSV)</span>
                 <ChevronDown
                   className={`w-4 h-4 transition-transform ${isImportMenuOpen ? 'rotate-180' : ''}`}
                 />
@@ -793,8 +1030,26 @@ export const DptView: React.FC<DptViewProps> = ({
                 <div
                   role="menu"
                   aria-label="Pilihan Impor DPT"
-                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 rounded-2xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#091C3D] shadow-xl p-1.5 z-40"
+                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-68 rounded-2xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#091C3D] shadow-xl p-1.5 z-40"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsImportMenuOpen(false);
+                      wordInputRef.current?.click();
+                    }}
+                    className="w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-semibold text-[#0B3D70] dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-[#0E2854] transition-colors"
+                  >
+                    <FileType className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="leading-tight">Impor File Word</p>
+                      <p className="text-[11px] font-normal text-slate-500 dark:text-sky-300/75">
+                        Format .docx (tabel / daftar)
+                      </p>
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     role="menuitem"
@@ -832,6 +1087,16 @@ export const DptView: React.FC<DptViewProps> = ({
                   </button>
 
                   <div className="my-1 border-t border-sky-100 dark:border-[#1B3E78]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleDownloadWordTemplate()}
+                    className="w-full min-h-[38px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-700 dark:text-sky-200 hover:bg-sky-50 dark:hover:bg-[#0E2854] transition-colors"
+                  >
+                    <Download className="w-4 h-4 text-slate-500 dark:text-sky-300 shrink-0" />
+                    <span>Unduh Template Word (.docx)</span>
+                  </button>
 
                   <button
                     type="button"
@@ -993,6 +1258,98 @@ export const DptView: React.FC<DptViewProps> = ({
           </div>
         </div>
 
+        {/* Filter Lanjutan: Status Dukungan & Rentang Usia */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 pt-1 border-t border-sky-100/80 dark:border-[#1B3E78]">
+          <div className="lg:col-span-4">
+            <label htmlFor="dpt-filter-support" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+              Status Dukungan
+            </label>
+            <select
+              id="dpt-filter-support"
+              aria-label="Filter Status Dukungan DPT"
+              value={filterSupportStatus}
+              onChange={(e) =>
+                setFilterSupportStatus(
+                  e.target.value as
+                    | 'Semua'
+                    | 'belum_didata'
+                    | 'pasti'
+                    | 'ragu'
+                    | 'belum_menentukan'
+                    | 'kompetitor'
+                )
+              }
+              className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-2.5 text-xs sm:text-sm text-slate-800 dark:text-[#EFF6FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
+            >
+              <option value="Semua">Semua Status Dukungan</option>
+              <option value="pasti">Pasti Mendukung ({stats.pasti})</option>
+              <option value="ragu">Ragu-ragu ({stats.ragu})</option>
+              <option value="belum_menentukan">
+                Belum Menentukan ({stats.belumMenentukan})
+              </option>
+              <option value="kompetitor">Kandidat Lain ({stats.kompetitor})</option>
+              <option value="belum_didata">Belum Didata ({stats.belum})</option>
+            </select>
+          </div>
+
+          <div className="lg:col-span-4">
+            <label htmlFor="dpt-filter-age" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+              Rentang Usia
+            </label>
+            <select
+              id="dpt-filter-age"
+              aria-label="Filter Rentang Usia DPT"
+              value={filterAgeRange}
+              onChange={(e) => setFilterAgeRange(e.target.value as AgeRangePreset)}
+              className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-2.5 text-xs sm:text-sm text-slate-800 dark:text-[#EFF6FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
+            >
+              {AGE_RANGE_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filterAgeRange === 'custom' && (
+            <div className="sm:col-span-2 lg:col-span-4 flex items-end gap-2">
+              <div className="flex-1">
+                <label htmlFor="dpt-age-min" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+                  Usia Min (th)
+                </label>
+                <input
+                  id="dpt-age-min"
+                  type="number"
+                  min={17}
+                  max={120}
+                  value={ageMin}
+                  onChange={(e) => setAgeMin(e.target.value)}
+                  placeholder="17"
+                  className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3 text-sm text-slate-900 dark:text-[#EFF6FF] tabular-nums"
+                />
+              </div>
+              <span className="pb-2.5 text-xs font-semibold text-slate-500 dark:text-sky-300/80">
+                s/d
+              </span>
+              <div className="flex-1">
+                <label htmlFor="dpt-age-max" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+                  Usia Maks (th)
+                </label>
+                <input
+                  id="dpt-age-max"
+                  type="number"
+                  min={17}
+                  max={120}
+                  value={ageMax}
+                  onChange={(e) => setAgeMax(e.target.value)}
+                  placeholder="80"
+                  className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3 text-sm text-slate-900 dark:text-[#EFF6FF] tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap gap-2">
             {(
@@ -1020,13 +1377,45 @@ export const DptView: React.FC<DptViewProps> = ({
           </div>
 
           <p className="text-[11px] text-slate-500 dark:text-sky-300/80">
-            Format Impor CSV / Excel (.xlsx, .xls):{' '}
+            Format Impor Word (.docx) / Excel (.xlsx, .xls) / CSV:{' '}
             <code className="font-mono bg-[#F5F9FC] dark:bg-[#0E2854] border border-sky-100 dark:border-[#224E94] px-1.5 py-0.5 rounded text-[#0B3D70] dark:text-sky-200">
               Nama, L/P, Usia, Dusun, RT
             </code>
           </p>
         </div>
       </section>
+
+      {/* Results Count */}
+      <div className="flex items-center justify-between text-xs text-slate-600 dark:text-sky-200/80 px-1">
+        <span className="tabular-nums">
+          Menampilkan <strong className="dark:text-[#EFF6FF]">{filteredDpt.length}</strong> data warga DPT
+        </span>
+        {(filterDusun !== 'Semua' ||
+          filterRt !== 'Semua' ||
+          (!isTpsLocked && filterTps !== 'Semua') ||
+          filterStatus !== 'Semua' ||
+          filterSupportStatus !== 'Semua' ||
+          isAgeFilterActive(filterAgeRange, ageMin, ageMax) ||
+          search) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setFilterDusun('Semua');
+              setFilterRt('Semua');
+              if (!isTpsLocked) setFilterTps('Semua');
+              setFilterStatus('Semua');
+              setFilterSupportStatus('Semua');
+              setFilterAgeRange('Semua');
+              setAgeMin('');
+              setAgeMax('');
+            }}
+            className="font-semibold text-[#0B3D70] dark:text-sky-300 hover:underline"
+          >
+            Reset Filter
+          </button>
+        )}
+      </div>
 
       {/* Empty State */}
       {filteredDpt.length === 0 ? (

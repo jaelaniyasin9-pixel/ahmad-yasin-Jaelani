@@ -24,6 +24,7 @@ interface LoginGateProps {
   onOpenInstallApk?: () => void;
   firebaseUser?: { email: string | null; displayName: string | null } | null;
   firebaseAuthReady?: boolean;
+  authAccessDenied?: boolean;
   onSignInGoogle?: () => Promise<void>;
   onSignOutGoogle?: () => Promise<void>;
 }
@@ -37,6 +38,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   onOpenInstallApk,
   firebaseUser,
   firebaseAuthReady = true,
+  authAccessDenied = false,
   onSignInGoogle,
   onSignOutGoogle,
 }) => {
@@ -53,10 +55,46 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     };
   }, [accounts]);
 
+  const loginTargetOptions = React.useMemo(() => {
+    const defaultTargets = [
+      { id: 'acc-cakades', label: 'Calon Kades — Akses Penuh', username: 'calon.kades', isFull: true },
+      { id: 'acc-admin-input-1', label: 'Admin Input 1', username: 'admin.input1', isFull: false },
+      { id: 'acc-admin-input-2', label: 'Admin Input 2', username: 'admin.input2', isFull: false },
+      { id: 'acc-admin-input-3', label: 'Admin Input 3', username: 'admin.input3', isFull: false },
+      { id: 'acc-admin-input-4', label: 'Admin Input 4', username: 'admin.input4', isFull: false },
+      { id: 'acc-admin-input-5', label: 'Admin Input 5', username: 'admin.input5', isFull: false },
+    ];
+    return defaultTargets.map((item) => {
+      const matched = accounts.find(
+        (a) => a.id === item.id || a.username.toLowerCase() === item.username
+      );
+      return {
+        value: item.id,
+        label: item.isFull
+          ? `Calon Kades — Akses Penuh`
+          : matched?.namaKetua || item.label,
+        username: matched?.username || item.username,
+        aktif: matched ? matched.aktif : true,
+        isFull: item.isFull,
+      };
+    });
+  }, [accounts]);
+
   const [selectedTps, setSelectedTps] = useState<string>(() => {
     if (inviteParams?.matched) return inviteParams.matched.assignedTps;
     if (inviteParams?.tps) return inviteParams.tps;
     return 'SEMUA';
+  });
+  const [selectedTarget, setSelectedTarget] = useState<string>(() => {
+    if (inviteParams?.matched) {
+      const hit = loginTargetOptions.find(
+        (o) =>
+          o.value === inviteParams.matched?.id ||
+          o.username.toLowerCase() === inviteParams.matched?.username.toLowerCase()
+      );
+      if (hit) return hit.value;
+    }
+    return 'ADMIN_UTAMA';
   });
   const [username, setUsername] = useState(() => {
     if (inviteParams?.matched) return inviteParams.matched.username;
@@ -68,13 +106,38 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   const userInputRef = React.useRef<HTMLInputElement | null>(null);
   const pinInputRef = React.useRef<HTMLInputElement | null>(null);
 
+  const handleTargetChange = (value: string) => {
+    setSelectedTarget(value);
+    setErrorMsg(null);
+    const matchedOpt = loginTargetOptions.find((o) => o.value === value);
+    if (matchedOpt) {
+      setUsername(matchedOpt.username);
+      setSelectedTps('SEMUA');
+      setPin('');
+      window.setTimeout(() => pinInputRef.current?.focus(), 20);
+    } else {
+      const wasPreset = loginTargetOptions.some(
+        (o) => o.username.toLowerCase() === username.trim().toLowerCase()
+      );
+      if (wasPreset) setUsername('');
+      setSelectedTps('SEMUA');
+      window.setTimeout(() => userInputRef.current?.focus(), 20);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (authAccessDenied) {
+      setErrorMsg(
+        'Akun Google ini belum terdaftar sebagai Admin atau Petugas resmi di Posko Pusat. Hubungi Admin Utama untuk mendaftarkan email Anda.'
+      );
+      return;
+    }
     const normUser = username.trim().toLowerCase();
     const account = accounts.find((a) => a.username.toLowerCase() === normUser);
 
     if (!account) {
-      setErrorMsg('Username atau kode tim tidak ditemukan. Periksa kembali data akun Anda.');
+      setErrorMsg('Username atau kode akun tidak ditemukan. Periksa kembali data akun Anda.');
       return;
     }
 
@@ -86,30 +149,21 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     }
 
     if (account.pin !== pin.trim()) {
-      setErrorMsg('PIN akses tidak sesuai. Silakan periksa kembali PIN tim Anda.');
+      setErrorMsg('PIN akses tidak sesuai. Silakan periksa kembali PIN akun Anda.');
       return;
     }
 
-    if (account.assignedTps !== 'SEMUA') {
-      if (selectedTps === 'SEMUA') {
-        setErrorMsg(
-          `Akses ditolak: Akun "${account.namaTim}" hanya diizinkan login di ${account.assignedTps}, bukan Posko Pusat Admin.`
-        );
-        return;
-      }
-      if (selectedTps !== account.assignedTps) {
-        setErrorMsg(
-          `Akses ditolak: Akun "${account.namaTim}" ditetapkan Admin hanya untuk ${account.assignedTps} (tidak dapat login di ${selectedTps}).`
-        );
-        return;
-      }
+    if (inviteParams?.tps && account.assignedTps !== 'SEMUA' && inviteParams.tps !== account.assignedTps) {
+      setErrorMsg(
+        `Akses ditolak: Akun "${account.namaTim}" ditetapkan Admin hanya untuk ${account.assignedTps}.`
+      );
+      return;
     }
 
     setErrorMsg(null);
-    onLoginSuccess(account, selectedTps);
+    const targetTps = account.assignedTps !== 'SEMUA' ? account.assignedTps : selectedTps;
+    onLoginSuccess(account, targetTps);
   };
-
-  const selectedTpsInfo = tpsConfigs.find((t) => t.nomor === selectedTps);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#F3F8FC] via-white to-emerald-50/40 dark:from-[#020917] dark:via-[#051228] dark:to-[#0B2248] flex flex-col justify-center py-8 px-4 sm:px-6 transition-colors duration-200">
@@ -133,7 +187,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
               {APP_BRAND_NAME}
             </h1>
             <p className="text-xs text-sky-100 dark:text-sky-200 mt-0.5">
-              Menu Login Akun Tim &amp; Saksi TPS
+              Menu Login Calon Kades, Admin Utama &amp; Admin Input 1–5
             </p>
           </div>
 
@@ -230,6 +284,18 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                 </div>
               )}
 
+              {authAccessDenied && firebaseUser && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/60 text-xs sm:text-sm text-amber-900 dark:text-amber-100"
+                >
+                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    Email Google <strong>{firebaseUser.email}</strong> belum terdaftar sebagai Admin atau Petugas resmi. Silakan klik <strong>Ganti Akun</strong> atau hubungi Admin Utama.
+                  </span>
+                </div>
+              )}
+
               {errorMsg && (
                 <div
                   role="alert"
@@ -242,37 +308,34 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 
               <div>
                 <label
-                  htmlFor="login-tps"
+                  htmlFor="login-role-target"
                   className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1.5"
                 >
-                  Pilih TPS / Posko Tujuan Login
+                  Pilih Login Sebagai
                 </label>
                 <div className="relative">
                   <MapPin className="w-4 h-4 text-slate-400 dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <select
-                    id="login-tps"
-                    value={selectedTps}
-                    onChange={(e) => {
-                      setSelectedTps(e.target.value);
-                      setErrorMsg(null);
-                    }}
+                    id="login-role-target"
+                    value={selectedTarget}
+                    onChange={(e) => handleTargetChange(e.target.value)}
                     className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-[#224E94] bg-white dark:bg-[#0E2854] pl-10 pr-3 text-sm font-medium text-slate-900 dark:text-[#EFF6FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B3D70] dark:focus-visible:ring-sky-400"
                   >
-                    <option value="SEMUA">
-                      Posko Induk Pusat — Admin / Kordus (Semua {tpsConfigs.length} TPS)
+                    <option value="ADMIN_UTAMA">
+                      Admin Utama / Posko Pusat (Semua {tpsConfigs.length} TPS)
                     </option>
-                    {tpsConfigs.map((t) => (
-                      <option key={t.id} value={t.nomor}>
-                        {t.nomor} — Dusun {t.dusuns.join(' & ')}
+                    {loginTargetOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value} disabled={!opt.aktif}>
+                        {opt.label} ({opt.username}){!opt.aktif ? ' — Nonaktif' : ''}
                       </option>
                     ))}
                   </select>
                 </div>
-                {selectedTpsInfo?.lokasi && (
-                  <p className="text-[11px] text-slate-500 dark:text-sky-300/80 mt-1.5">
-                    Lokasi: {selectedTpsInfo.lokasi}
-                  </p>
-                )}
+                <p className="text-[11px] text-slate-500 dark:text-sky-300/80 mt-1.5">
+                  {selectedTarget === 'ADMIN_UTAMA' || selectedTarget === 'acc-cakades'
+                    ? 'Akses penuh ke seluruh menu, laporan, DPT 2027, dan semua wilayah TPS.'
+                    : 'Akses operator input data pemilih (DPT 2027 & Data Pemilih lintas TPS).'}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -281,7 +344,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                     htmlFor="login-user"
                     className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1.5"
                   >
-                    Username / Kode Tim
+                    Username Akun
                   </label>
                   <div className="relative">
                     <Users className="w-4 h-4 text-slate-400 dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -296,7 +359,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                         setUsername(e.target.value);
                         setErrorMsg(null);
                       }}
-                      placeholder="Masukkan username"
+                      placeholder="Contoh: admin.input1"
                       className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-[#224E94] bg-white dark:bg-[#0E2854] pl-10 pr-3 text-sm text-slate-900 dark:text-[#EFF6FF] dark:placeholder:text-sky-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B3D70] dark:focus-visible:ring-sky-400"
                     />
                   </div>
@@ -307,7 +370,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                     htmlFor="login-pin"
                     className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1.5"
                   >
-                    PIN Akses Tim
+                    PIN Akses
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-400 dark:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -331,7 +394,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 
               <button
                 type="submit"
-                disabled={Boolean(onSignInGoogle && !firebaseUser)}
+                disabled={Boolean(onSignInGoogle && !firebaseUser) || authAccessDenied}
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B3D70] to-[#08695B] dark:from-[#1D4ED8] dark:to-[#0284C7] text-white text-sm font-bold hover:opacity-95 transition-opacity shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <LogIn className="w-4 h-4" />

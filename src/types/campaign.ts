@@ -49,6 +49,8 @@ export interface Voter {
   kandidatLainNama?: string;
   aspirasi: string;
   perekrut: string;
+  operatorInput?: string;
+  updatedByOperator?: string;
   createdByUid?: string;
   updatedAt: string;
 }

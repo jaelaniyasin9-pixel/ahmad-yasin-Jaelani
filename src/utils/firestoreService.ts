@@ -568,6 +568,8 @@ export function subscribeToCampaignFirestore(
               ...(d.kandidatLainNama ? { kandidatLainNama: String(d.kandidatLainNama) } : {}),
               aspirasi: String(d.aspirasi || ''),
               perekrut: String(d.perekrut || ''),
+              ...(d.operatorInput ? { operatorInput: String(d.operatorInput) } : {}),
+              ...(d.updatedByOperator ? { updatedByOperator: String(d.updatedByOperator) } : {}),
               ...(d.createdByUid ? { createdByUid: String(d.createdByUid) } : {}),
               updatedAt: tsToIso(d.updatedAt),
             });
@@ -1184,6 +1186,7 @@ export async function addVoterToFirestore(
           : {}),
         aspirasi: clampStr(payload.aspirasi, 500),
         perekrut: clampStr(payload.perekrut, 120),
+        ...(payload.operatorInput ? { operatorInput: clampStr(payload.operatorInput, 120) } : {}),
         createdByUid: uid,
         updatedAt: serverTimestamp(),
       });
@@ -1330,6 +1333,9 @@ export async function updateVoterInFirestore(
         : {}),
       aspirasi: clampStr(updates.aspirasi, 500),
       perekrut: clampStr(updates.perekrut, 120),
+      ...(updates.updatedByOperator
+        ? { updatedByOperator: clampStr(updates.updatedByOperator, 120) }
+        : {}),
       updatedAt: serverTimestamp(),
     });
 

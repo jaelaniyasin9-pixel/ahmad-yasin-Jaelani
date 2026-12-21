@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
+  FileDown,
   FileImage,
   Layers,
   Lock,
@@ -12,9 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { CANDIDATE_INFO, E_VOTE_CANDIDATES, ROLE_PROFILES, TPS_CONFIGS } from '../data/mockWakanData';
-import { DptEntry, TeamAccount, TpsConfig, TpsResult, UserRole } from '../types/campaign';
+import { DptEntry, TeamAccount, TpsConfig, TpsResult, UserRole, Voter } from '../types/campaign';
 import { formatNumberID, formatRelativeTimeID } from '../utils/notifications';
 import { isFullAccessRole } from '../utils/permissions';
+import { downloadTabulationAndAdminPdf } from '../utils/tabulationPdfReport';
 
 interface TpsTabulationViewProps {
   currentRole: UserRole;
@@ -22,6 +24,7 @@ interface TpsTabulationViewProps {
   tpsResults: TpsResult[];
   tpsConfigs?: TpsConfig[];
   dptList?: DptEntry[];
+  voters?: Voter[];
   onSaveTpsResult: (
     tpsNomor: string,
     payload: {
@@ -46,6 +49,7 @@ export const TpsTabulationView: React.FC<TpsTabulationViewProps> = ({
   tpsResults,
   tpsConfigs = TPS_CONFIGS,
   dptList = [],
+  voters = [],
   onSaveTpsResult,
   onClearSingleTpsResult,
   onResetAllTpsResults,
@@ -76,6 +80,22 @@ export const TpsTabulationView: React.FC<TpsTabulationViewProps> = ({
 
   const [selectedTps, setSelectedTps] = useState<TpsResult | null>(null);
   const [confirmResetMode, setConfirmResetMode] = useState<'all' | string | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  const handleDownloadPdf = () => {
+    setIsExportingPdf(true);
+    try {
+      downloadTabulationAndAdminPdf({
+        loggedAccount,
+        tpsResults,
+        tpsConfigs,
+        dptList,
+        voters,
+      });
+    } finally {
+      window.setTimeout(() => setIsExportingPdf(false), 350);
+    }
+  };
 
   // Form states for modal/panel
   const [candidateVotes, setCandidateVotes] = useState<Record<string, string>>({});
@@ -245,6 +265,17 @@ export const TpsTabulationView: React.FC<TpsTabulationViewProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {!isSaksiRestricted && (
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#0B3D70] to-[#08695B] dark:from-[#1D4ED8] dark:to-[#0284C7] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity shadow-xs"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>{isExportingPdf ? 'Menyusun PDF...' : 'Unduh Laporan PDF'}</span>
+            </button>
+          )}
           {isFullAccess && onResetAllTpsResults && (
             <button
               type="button"

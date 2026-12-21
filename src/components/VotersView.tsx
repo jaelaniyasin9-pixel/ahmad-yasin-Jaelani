@@ -4,6 +4,7 @@ import {
   BookUser,
   Check,
   CheckCircle2,
+  ChevronDown,
   Download,
   Edit3,
   Lock,
@@ -11,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
   X,
@@ -39,6 +41,12 @@ import {
   VoterMutationResult,
 } from '../utils/firestoreService';
 import { isFullAccessRole } from '../utils/permissions';
+import {
+  AGE_RANGE_PRESETS,
+  AgeRangePreset,
+  isAgeFilterActive,
+  matchesAgeRange,
+} from '../utils/ageFilter';
 
 interface VotersViewProps {
   currentRole: UserRole;
@@ -128,6 +136,18 @@ function formatCompetitorLabel(voter: Pick<Voter, 'kandidatLainNomor' | 'kandida
   return '';
 }
 
+const ADMIN_INPUT_LABELS = [
+  'Admin Input 1',
+  'Admin Input 2',
+  'Admin Input 3',
+  'Admin Input 4',
+  'Admin Input 5',
+];
+
+function getVoterOperator(voter: Voter): string {
+  return voter.operatorInput?.trim() || voter.perekrut?.trim() || 'Admin / Petugas';
+}
+
 export const VotersView: React.FC<VotersViewProps> = ({
   currentRole,
   loggedAccount,
@@ -167,6 +187,11 @@ export const VotersView: React.FC<VotersViewProps> = ({
     isTpsLocked ? loggedAccount.assignedTps : 'Semua'
   );
   const [filterStatus, setFilterStatus] = useState<SupportStatus | 'Semua'>('Semua');
+  const [filterOperator, setFilterOperator] = useState<string>('Semua');
+  const [filterAgeRange, setFilterAgeRange] = useState<AgeRangePreset>('Semua');
+  const [ageMin, setAgeMin] = useState('');
+  const [ageMax, setAgeMax] = useState('');
+  const [showOperatorRecap, setShowOperatorRecap] = useState(true);
   const [showTeamLocksList, setShowTeamLocksList] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(Boolean(openAddOnMount));
@@ -450,6 +475,9 @@ export const VotersView: React.FC<VotersViewProps> = ({
 
     const resolvedRt = (matchedDptRecord?.rt || rt || '-').trim() || '-';
 
+    const currentOperatorLabel =
+      loggedAccount.namaKetua?.trim() || loggedAccount.username || roleProfile.namaPengguna;
+
     const payload: Omit<Voter, 'id' | 'updatedAt'> = {
       dptId: matchedDptRecord?.id || selectedDptId,
       nama: trimmedName,
@@ -463,6 +491,9 @@ export const VotersView: React.FC<VotersViewProps> = ({
       kandidatLainNama: status === 'kompetitor' ? kandidatLainNama.trim() || undefined : undefined,
       aspirasi: aspirasi.trim() || 'Tidak ada catatan khusus.',
       perekrut: perekrut.trim() || loggedAccount.namaKetua,
+      ...(editingId
+        ? { updatedByOperator: currentOperatorLabel }
+        : { operatorInput: currentOperatorLabel }),
     };
 
     setIsSubmitting(true);
@@ -522,11 +553,54 @@ export const VotersView: React.FC<VotersViewProps> = ({
     });
   }, [otherOfficerLocks, filterDusun, filterTps, search]);
 
+  const operatorRecap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        name: string;
+        total: number;
+        pasti: number;
+        ragu: number;
+        belum: number;
+        kompetitor: number;
+      }
+    >();
+
+    if (!isTpsLocked) {
+      for (const label of ADMIN_INPUT_LABELS) {
+        map.set(label, { name: label, total: 0, pasti: 0, ragu: 0, belum: 0, kompetitor: 0 });
+      }
+    }
+
+    for (const v of scopedVoters) {
+      const op = getVoterOperator(v);
+      const entry =
+        map.get(op) || { name: op, total: 0, pasti: 0, ragu: 0, belum: 0, kompetitor: 0 };
+      entry.total += 1;
+      if (v.status === 'pasti') entry.pasti += 1;
+      else if (v.status === 'ragu') entry.ragu += 1;
+      else if (v.status === 'kompetitor') entry.kompetitor += 1;
+      else entry.belum += 1;
+      map.set(op, entry);
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.total !== a.total) return b.total - a.total;
+      const ai = ADMIN_INPUT_LABELS.indexOf(a.name);
+      const bi = ADMIN_INPUT_LABELS.indexOf(b.name);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.name.localeCompare(b.name, 'id');
+    });
+  }, [scopedVoters, isTpsLocked]);
+
   const filteredVoters = useMemo(() => {
     const q = search.toLowerCase().trim();
     return scopedVoters.filter((v) => {
       if (filterDusun !== 'Semua' && v.dusun !== filterDusun) return false;
       if (filterTps !== 'Semua' && v.tps !== filterTps) return false;
+      if (filterOperator !== 'Semua' && getVoterOperator(v) !== filterOperator) return false;
       if (filterStatus !== 'Semua') {
         if (filterStatus === 'belum_menentukan') {
           if (v.status !== 'belum_menentukan' && v.status !== 'belum') return false;
@@ -534,13 +608,24 @@ export const VotersView: React.FC<VotersViewProps> = ({
           return false;
         }
       }
+      if (!matchesAgeRange(v.usia, filterAgeRange, ageMin, ageMax)) return false;
       if (q) {
-        const hay = `${v.nama} ${v.aspirasi} ${v.perekrut} ${v.kategori} ${v.dusun} ${v.kandidatLainNomor || ''} ${v.kandidatLainNama || ''}`.toLowerCase();
+        const hay = `${v.nama} ${v.usia} ${v.rt} ${v.tps} ${v.aspirasi} ${v.perekrut} ${v.operatorInput || ''} ${v.updatedByOperator || ''} ${v.kategori} ${v.dusun} ${v.kandidatLainNomor || ''} ${v.kandidatLainNama || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [scopedVoters, filterDusun, filterTps, filterStatus, search]);
+  }, [
+    scopedVoters,
+    filterDusun,
+    filterTps,
+    filterOperator,
+    filterStatus,
+    filterAgeRange,
+    ageMin,
+    ageMax,
+    search,
+  ]);
 
   const handleExportCsv = () => {
     if (filteredVoters.length === 0) return;
@@ -574,6 +659,8 @@ export const VotersView: React.FC<VotersViewProps> = ({
       'Detail Kandidat Lain',
       'Aspirasi / Catatan',
       'Relawan Perekrut',
+      'Operator Input',
+      'Terakhir Diedit Oleh',
       'Terakhir Diperbarui',
     ];
 
@@ -588,6 +675,8 @@ export const VotersView: React.FC<VotersViewProps> = ({
       voter.status === 'kompetitor' ? formatCompetitorLabel(voter) || '-' : '-',
       voter.aspirasi,
       voter.perekrut,
+      getVoterOperator(voter),
+      voter.updatedByOperator || '-',
       formatTimestamp(voter.updatedAt),
     ]);
 
@@ -741,22 +830,96 @@ export const VotersView: React.FC<VotersViewProps> = ({
         </section>
       )}
 
+      {/* Rekap Input per Admin / Operator */}
+      {!isTpsLocked && operatorRecap.length > 0 && (
+        <section className="rounded-2xl bg-white dark:bg-[#091C3D] border border-sky-100 dark:border-[#1B3E78] shadow-xs p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <UserCheck className="w-4 h-4 text-[#0B4A82] dark:text-sky-400 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="font-display text-sm font-bold text-[#0B3D70] dark:text-[#EFF6FF] leading-tight">
+                  Rekap Input per Admin
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-sky-300/80 tabular-nums">
+                  {operatorRecap.length} operator · {scopedVoters.length} total data masuk (klik kartu untuk filter)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowOperatorRecap((prev) => !prev)}
+              className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-[#224E94] bg-[#F5F9FC] dark:bg-[#0E2854] text-xs font-semibold text-[#0B3D70] dark:text-sky-200 hover:bg-sky-50 dark:hover:bg-[#13356E] shrink-0"
+            >
+              <span>{showOperatorRecap ? 'Sembunyikan' : 'Tampilkan'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${showOperatorRecap ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
+
+          {showOperatorRecap && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {operatorRecap.map((op) => {
+                const isSelected = filterOperator === op.name;
+                return (
+                  <button
+                    key={op.name}
+                    type="button"
+                    onClick={() =>
+                      setFilterOperator((prev) => (prev === op.name ? 'Semua' : op.name))
+                    }
+                    className={`rounded-xl border p-3 text-left transition-colors ${
+                      isSelected
+                        ? 'border-[#0B3D70] dark:border-sky-400 bg-sky-50 dark:bg-[#13356E]'
+                        : 'border-sky-100 dark:border-[#1B3E78] bg-[#F8FBFF] dark:bg-[#0C224A] hover:bg-sky-50/70 dark:hover:bg-[#102B5C]'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold text-[#0B3D70] dark:text-[#EFF6FF] truncate">
+                      {op.name}
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-[#EFF6FF] tabular-nums leading-none">
+                      {op.total}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums">
+                      <span className="text-emerald-700 dark:text-emerald-300">
+                        Pasti {op.pasti}
+                      </span>
+                      <span className="text-amber-700 dark:text-amber-300">
+                        Ragu {op.ragu}
+                      </span>
+                      <span className="text-slate-600 dark:text-sky-200/80">
+                        Belum {op.belum}
+                      </span>
+                      {op.kompetitor > 0 && (
+                        <span className="text-rose-700 dark:text-rose-300">
+                          Lain {op.kompetitor}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Filter & Search Bar */}
       <section className="rounded-2xl bg-white dark:bg-[#091C3D] border border-sky-100 dark:border-[#1B3E78] shadow-xs p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <Search className="w-4 h-4 text-slate-400 dark:text-sky-400/80 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama pemilih, dusun, aspirasi, atau relawan..."
+              placeholder="Cari nama, dusun, perekrut, atau operator..."
               aria-label="Cari pemilih"
               className="w-full min-h-[44px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] pl-10 pr-3 text-sm text-slate-900 dark:text-[#EFF6FF] dark:placeholder:text-sky-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
             />
           </div>
 
-          <div className="md:col-span-7 grid grid-cols-2 gap-2">
+          <div className="md:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-2">
             <select
               aria-label="Filter Dusun"
               value={filterDusun}
@@ -787,7 +950,81 @@ export const VotersView: React.FC<VotersViewProps> = ({
                 </option>
               ))}
             </select>
+
+            <select
+              aria-label="Filter Operator Input"
+              value={filterOperator}
+              onChange={(e) => setFilterOperator(e.target.value)}
+              className="col-span-2 sm:col-span-1 min-h-[44px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-2.5 text-xs sm:text-sm text-slate-800 dark:text-[#EFF6FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
+            >
+              <option value="Semua">Semua Operator Input</option>
+              {operatorRecap.map((op) => (
+                <option key={op.name} value={op.name}>
+                  {op.name} ({op.total})
+                </option>
+              ))}
+            </select>
           </div>
+        </div>
+
+        {/* Filter Lanjutan: Rentang Usia */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 pt-2 border-t border-sky-100/80 dark:border-[#1B3E78]">
+          <div className="lg:col-span-4">
+            <label htmlFor="v-filter-age" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+              Rentang Usia
+            </label>
+            <select
+              id="v-filter-age"
+              aria-label="Filter Rentang Usia Pemilih"
+              value={filterAgeRange}
+              onChange={(e) => setFilterAgeRange(e.target.value as AgeRangePreset)}
+              className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-2.5 text-xs sm:text-sm text-slate-800 dark:text-[#EFF6FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B4A82] dark:focus-visible:ring-sky-400"
+            >
+              {AGE_RANGE_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filterAgeRange === 'custom' && (
+            <div className="lg:col-span-5 flex items-end gap-2">
+              <div className="flex-1">
+                <label htmlFor="v-age-min" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+                  Usia Min (th)
+                </label>
+                <input
+                  id="v-age-min"
+                  type="number"
+                  min={17}
+                  max={120}
+                  value={ageMin}
+                  onChange={(e) => setAgeMin(e.target.value)}
+                  placeholder="17"
+                  className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3 text-sm text-slate-900 dark:text-[#EFF6FF] tabular-nums"
+                />
+              </div>
+              <span className="pb-2.5 text-xs font-semibold text-slate-500 dark:text-sky-300/80">
+                s/d
+              </span>
+              <div className="flex-1">
+                <label htmlFor="v-age-max" className="block text-[11px] font-semibold text-slate-600 dark:text-sky-300/80 mb-1">
+                  Usia Maks (th)
+                </label>
+                <input
+                  id="v-age-max"
+                  type="number"
+                  min={17}
+                  max={120}
+                  value={ageMax}
+                  onChange={(e) => setAgeMax(e.target.value)}
+                  placeholder="80"
+                  className="w-full min-h-[42px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3 text-sm text-slate-900 dark:text-[#EFF6FF] tabular-nums"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Status Segmented Filter */}
@@ -837,7 +1074,9 @@ export const VotersView: React.FC<VotersViewProps> = ({
         </span>
         {(filterDusun !== 'Semua' ||
           (!isTpsLocked && filterTps !== 'Semua') ||
+          filterOperator !== 'Semua' ||
           filterStatus !== 'Semua' ||
+          isAgeFilterActive(filterAgeRange, ageMin, ageMax) ||
           search) && (
           <button
             type="button"
@@ -845,7 +1084,11 @@ export const VotersView: React.FC<VotersViewProps> = ({
               setSearch('');
               setFilterDusun('Semua');
               if (!isTpsLocked) setFilterTps('Semua');
+              setFilterOperator('Semua');
               setFilterStatus('Semua');
+              setFilterAgeRange('Semua');
+              setAgeMin('');
+              setAgeMax('');
             }}
             className="font-semibold text-[#0B3D70] dark:text-sky-300 hover:underline"
           >
@@ -918,7 +1161,15 @@ export const VotersView: React.FC<VotersViewProps> = ({
                   </p>
 
                   <div className="pt-2 border-t border-sky-100/70 dark:border-[#1B3E78] flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-sky-300/80">
-                    <span>Perekrut: {voter.perekrut}</span>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate">Perekrut: {voter.perekrut}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-sky-200/80 truncate">
+                        Input: <strong className="text-[#0B3D70] dark:text-sky-100">{getVoterOperator(voter)}</strong>
+                        {voter.updatedByOperator && voter.updatedByOperator !== getVoterOperator(voter)
+                          ? ` · Diedit: ${voter.updatedByOperator}`
+                          : ''}
+                      </p>
+                    </div>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -957,6 +1208,7 @@ export const VotersView: React.FC<VotersViewProps> = ({
                     <th className="py-3.5 px-4">Status Dukungan</th>
                     <th className="py-3.5 px-4">Aspirasi / Catatan</th>
                     <th className="py-3.5 px-4">Perekrut</th>
+                    <th className="py-3.5 px-4">Operator Input</th>
                     <th className="py-3.5 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
@@ -1004,6 +1256,17 @@ export const VotersView: React.FC<VotersViewProps> = ({
                         </td>
                         <td className="py-3 px-4 text-xs text-slate-700 dark:text-sky-100 whitespace-nowrap">
                           {voter.perekrut}
+                        </td>
+                        <td className="py-3 px-4 text-xs whitespace-nowrap">
+                          <p className="font-semibold text-[#0B3D70] dark:text-sky-100">
+                            {getVoterOperator(voter)}
+                          </p>
+                          {voter.updatedByOperator &&
+                            voter.updatedByOperator !== getVoterOperator(voter) && (
+                              <p className="text-[11px] text-slate-500 dark:text-sky-300/75">
+                                Diedit: {voter.updatedByOperator}
+                              </p>
+                            )}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
@@ -1293,6 +1556,11 @@ export const VotersView: React.FC<VotersViewProps> = ({
                     onChange={(e) => setPerekrut(e.target.value)}
                     className="w-full min-h-[44px] rounded-xl border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] px-3 text-sm text-slate-900 dark:text-[#EFF6FF]"
                   />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-sky-300/75">
+                    {editingId
+                      ? `Perubahan dicatat oleh: ${loggedAccount.namaKetua || loggedAccount.username}`
+                      : `Operator input tercatat otomatis: ${loggedAccount.namaKetua || loggedAccount.username}`}
+                  </p>
                 </div>
               </div>
 
