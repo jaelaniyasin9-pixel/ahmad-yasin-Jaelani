@@ -33,7 +33,7 @@ const app = initializeApp(FIREBASE_CONFIG);
 function createFirestoreInstance(): Firestore {
   const databaseId = FIREBASE_CONFIG.firestoreDatabaseId || undefined;
   const networkSettings = {
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
   };
   try {
     return initializeFirestore(
@@ -152,9 +152,14 @@ export async function signOutFirebase() {
 }
 
 let connectionTested = false;
+let connectionTestTimer: ReturnType<typeof setTimeout> | null = null;
 onAuthStateChanged(auth, (user) => {
   if (user?.emailVerified && !connectionTested) {
     connectionTested = true;
-    void testConnection();
+    if (connectionTestTimer) clearTimeout(connectionTestTimer);
+    connectionTestTimer = setTimeout(() => {
+      connectionTestTimer = null;
+      void testConnection();
+    }, 1500);
   }
 });

@@ -53,6 +53,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/authorized_emails/$(request.auth.token.email)).data;
     }
 
+    function isAdminInputOperator() {
+      return isActiveOfficer() &&
+        officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'] &&
+        officerData().assignedTps == 'SEMUA' &&
+        officerData().accountId in [
+          'acc-admin-input-1',
+          'acc-admin-input-2',
+          'acc-admin-input-3',
+          'acc-admin-input-4',
+          'acc-admin-input-5'
+        ];
+    }
+
     function isNonNegInt(val, maxVal) {
       return val is int && val >= 0 && val <= maxVal;
     }
@@ -467,10 +480,20 @@ service cloud.firestore {
     }
 
     match /dpt_entries/{entryId} {
-      allow get: if isValidId(entryId) && isVerifiedUser() &&
-        (isAdmin() || isActiveOfficer() || existing().createdByUid == request.auth.uid);
-      allow list: if isVerifiedUser() &&
-        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+      allow get: if isValidId(entryId) && isVerifiedUser() && (
+        isAdmin() ||
+        existing().createdByUid == request.auth.uid ||
+        (isActiveOfficer() &&
+          officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'] &&
+          (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps))
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        existing().createdByUid == request.auth.uid ||
+        (isActiveOfficer() &&
+          officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'] &&
+          (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps))
+      );
       allow create: if isValidId(entryId) && isAdmin() && isValidDptEntry(incoming()) &&
         incoming().createdByUid == request.auth.uid;
       allow update: if isValidId(entryId) && isAdmin() && isValidDptEntry(incoming()) &&
@@ -484,9 +507,9 @@ service cloud.firestore {
 
     match /voters/{voterId} {
       allow get: if isValidId(voterId) && isVerifiedUser() &&
-        (isAdmin() || existing().createdByUid == request.auth.uid);
+        (isAdmin() || existing().createdByUid == request.auth.uid || isAdminInputOperator());
       allow list: if isVerifiedUser() &&
-        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid);
+        (isBootstrappedAdmin() || existing().createdByUid == request.auth.uid || isAdminInputOperator());
       allow create: if isValidId(voterId) && isVerifiedUser() && isValidVoter(incoming()) &&
         incoming().createdByUid == request.auth.uid && (
           isAdmin() ||
@@ -495,6 +518,7 @@ service cloud.firestore {
       allow update: if isValidId(voterId) && isVerifiedUser() && isValidVoter(incoming()) &&
         incoming().createdByUid == existing().createdByUid && (
           isAdmin() ||
+          isAdminInputOperator() ||
           (existing().createdByUid == request.auth.uid &&
             isActiveOfficer() &&
             officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'])
@@ -514,6 +538,7 @@ service cloud.firestore {
         (resource == null && isActiveOfficer()) ||
         (resource != null && (
           existing().createdByUid == request.auth.uid ||
+          isAdminInputOperator() ||
           (isActiveOfficer() &&
             (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps))
         ))
@@ -521,6 +546,7 @@ service cloud.firestore {
       allow list: if isVerifiedUser() && (
         isBootstrappedAdmin() ||
         existing().createdByUid == request.auth.uid ||
+        isAdminInputOperator() ||
         (isActiveOfficer() &&
           (officerData().assignedTps == 'SEMUA' || existing().tps == officerData().assignedTps))
       );
@@ -535,6 +561,7 @@ service cloud.firestore {
         incoming().createdByUid == existing().createdByUid &&
         incoming().voterId == existing().voterId && (
           isAdmin() ||
+          isAdminInputOperator() ||
           (existing().createdByUid == request.auth.uid &&
             isActiveOfficer() &&
             officerData().peran in ['kordus', 'relawan', 'admin', 'calon_kades'] &&

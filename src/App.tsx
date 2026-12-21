@@ -654,7 +654,13 @@ export default function App() {
       };
     }
     const previousVoter = voters.find((v) => v.id === id);
-    const result = await updateVoterInFirestore(uid, id, updates, previousVoter);
+    const result = await updateVoterInFirestore(
+      uid,
+      id,
+      updates,
+      previousVoter,
+      isFullAccessRole(currentRole)
+    );
     if (!result.ok) {
       setToast({
         title:
@@ -1499,6 +1505,8 @@ export default function App() {
             onConsumeOpenAdd={() => setOpenAddVoterTrigger(false)}
             prefillFromDpt={prefillDptForVoter}
             onConsumePrefillDpt={() => setPrefillDptForVoter(null)}
+            currentUserUid={firebaseUser.uid}
+            isAdminRole={isFullAccessRole(currentRole)}
           />
         )}
 

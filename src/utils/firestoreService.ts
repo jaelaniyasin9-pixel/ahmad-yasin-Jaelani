@@ -287,6 +287,31 @@ export async function ensureInitialFirestoreSeed(uid: string): Promise<void> {
         });
       }
       hasWrites = true;
+    } else {
+      const extraAccounts = INITIAL_TEAM_ACCOUNTS.filter(
+        (acc) => acc.id !== 'acc-admin' && acc.id !== 'acc-cakades'
+      );
+      const extraSnaps = await Promise.all(
+        extraAccounts.map((acc) => getDoc(doc(db, 'team_accounts', acc.id)))
+      );
+      extraAccounts.forEach((acc, idx) => {
+        if (!extraSnaps[idx].exists()) {
+          batch.set(doc(db, 'team_accounts', acc.id), {
+            namaTim: acc.namaTim,
+            namaKetua: acc.namaKetua,
+            username: acc.username,
+            pin: acc.pin,
+            peran: acc.peran,
+            assignedTps: acc.assignedTps,
+            googleEmail: acc.googleEmail || '',
+            aktif: acc.aktif,
+            lastLoginAt: acc.lastLoginAt || '',
+            createdByUid: uid,
+            updatedAt: serverTimestamp(),
+          });
+          hasWrites = true;
+        }
+      });
     }
 
     if (!firstTpsSnap.exists()) {
@@ -336,6 +361,7 @@ export function subscribeToCampaignFirestore(
 
   let seenNotifIds = new Set<string>();
   let notifInitialDone = false;
+  let voterLocksBackfillDone = false;
 
   const startListeners = async () => {
     let isAdmin = isBootstrappedAdmin;
@@ -501,10 +527,23 @@ export function subscribeToCampaignFirestore(
       )
     );
 
-    // 4. Voters
-    const votersQuery = isBootstrappedAdmin
-      ? collection(db, 'voters')
-      : query(collection(db, 'voters'), where('createdByUid', '==', user.uid));
+    // 4. Voters (shared view/edit for the 5 Admin Input operators)
+    const isAdminInputOperator =
+      Boolean(resolvedOfficerAccount) &&
+      ['kordus', 'relawan', 'admin', 'calon_kades'].includes(resolvedOfficerAccount!.peran) &&
+      resolvedOfficerAccount!.assignedTps === 'SEMUA' &&
+      [
+        'acc-admin-input-1',
+        'acc-admin-input-2',
+        'acc-admin-input-3',
+        'acc-admin-input-4',
+        'acc-admin-input-5',
+      ].includes(resolvedOfficerAccount!.id);
+
+    const votersQuery =
+      isBootstrappedAdmin || isAdminInputOperator
+        ? collection(db, 'voters')
+        : query(collection(db, 'voters'), where('createdByUid', '==', user.uid));
 
     unsubscribers.push(
       onSnapshot(
@@ -529,13 +568,20 @@ export function subscribeToCampaignFirestore(
               ...(d.kandidatLainNama ? { kandidatLainNama: String(d.kandidatLainNama) } : {}),
               aspirasi: String(d.aspirasi || ''),
               perekrut: String(d.perekrut || ''),
+              ...(d.createdByUid ? { createdByUid: String(d.createdByUid) } : {}),
               updatedAt: tsToIso(d.updatedAt),
             });
           });
           list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           callbacks.onVoters(list);
 
-          if (isBootstrappedAdmin && list.length > 0) {
+          if (
+            isBootstrappedAdmin &&
+            !voterLocksBackfillDone &&
+            !snapshot.metadata.fromCache &&
+            list.length > 0
+          ) {
+            voterLocksBackfillDone = true;
             void (async () => {
               try {
                 const existingLocksSnap = await getDocs(collection(db, 'voter_locks'));
@@ -564,7 +610,7 @@ export function subscribeToCampaignFirestore(
                   }
                 }
               } catch {
-                // Ignore non-blocking backfill errors
+                voterLocksBackfillDone = false;
               }
             })();
           }
@@ -609,6 +655,45 @@ export function subscribeToCampaignFirestore(
           callbacks.onVoterLocks?.(locks);
         },
         (error) => handleSnapshotError(error, OperationType.LIST, 'voter_locks')
+      )
+    );
+
+    // 4c. DPT Entries (shared read-only for Admin Input, Kordus & Relawan in TPS scope)
+    const dptQuery = isBootstrappedAdmin
+      ? collection(db, 'dpt_entries')
+      : resolvedOfficerAccount &&
+        ['kordus', 'relawan', 'admin', 'calon_kades'].includes(resolvedOfficerAccount.peran)
+      ? resolvedOfficerAccount.assignedTps === 'SEMUA'
+        ? collection(db, 'dpt_entries')
+        : query(
+            collection(db, 'dpt_entries'),
+            where('tps', '==', resolvedOfficerAccount.assignedTps)
+          )
+      : query(collection(db, 'dpt_entries'), where('createdByUid', '==', user.uid));
+
+    unsubscribers.push(
+      onSnapshot(
+        dptQuery,
+        (snapshot) => {
+          const list: DptEntry[] = [];
+          snapshot.forEach((docSnap) => {
+            const d = docSnap.data();
+            list.push({
+              id: docSnap.id,
+              noUrutDpt: String(d.noUrutDpt || ''),
+              nikSuffix: String(d.nikSuffix || ''),
+              nama: String(d.nama || ''),
+              jenisKelamin: (d.jenisKelamin === 'P' ? 'P' : 'L') as 'L' | 'P',
+              usia: clampInt(d.usia, 130),
+              dusun: String(d.dusun || ''),
+              rt: String(d.rt || ''),
+              tps: String(d.tps || ''),
+              ...(d.alamat ? { alamat: String(d.alamat) } : {}),
+            });
+          });
+          callbacks.onDptList(list);
+        },
+        (error) => handleSnapshotError(error, OperationType.LIST, 'dpt_entries')
       )
     );
 
@@ -736,34 +821,7 @@ export function subscribeToCampaignFirestore(
         )
       );
 
-      // 9. DPT Entries
-      unsubscribers.push(
-        onSnapshot(
-          collection(db, 'dpt_entries'),
-          (snapshot) => {
-            const list: DptEntry[] = [];
-            snapshot.forEach((docSnap) => {
-              const d = docSnap.data();
-              list.push({
-                id: docSnap.id,
-                noUrutDpt: String(d.noUrutDpt || ''),
-                nikSuffix: String(d.nikSuffix || ''),
-                nama: String(d.nama || ''),
-                jenisKelamin: (d.jenisKelamin === 'P' ? 'P' : 'L') as 'L' | 'P',
-                usia: clampInt(d.usia, 130),
-                dusun: String(d.dusun || ''),
-                rt: String(d.rt || ''),
-                tps: String(d.tps || ''),
-                ...(d.alamat ? { alamat: String(d.alamat) } : {}),
-              });
-            });
-            callbacks.onDptList(list);
-          },
-          (error) => handleSnapshotError(error, OperationType.LIST, 'dpt_entries')
-        )
-      );
-
-      // 10. Agenda Events
+      // 9. Agenda Events
       unsubscribers.push(
         onSnapshot(
           collection(db, 'agenda_events'),
@@ -1219,7 +1277,8 @@ export async function updateVoterInFirestore(
   uid: string,
   id: string,
   updates: Omit<Voter, 'id' | 'updatedAt'>,
-  previousVoter?: Voter
+  previousVoter?: Voter,
+  canDeleteAnyLock = false
 ): Promise<VoterMutationResult> {
   const newLockId = buildVoterLockId(updates.nama, updates.dusun, updates.tps);
   const oldLockId = previousVoter
@@ -1277,7 +1336,10 @@ export async function updateVoterInFirestore(
     if (oldLockId !== newLockId) {
       const oldLockSnap = await getDoc(oldLockRef);
       if (oldLockSnap.exists()) {
-        batch.delete(oldLockRef);
+        const oldLockOwner = (oldLockSnap.data() as { createdByUid?: string }).createdByUid;
+        if (canDeleteAnyLock || oldLockOwner === uid) {
+          batch.delete(oldLockRef);
+        }
       }
       batch.set(newLockRef, {
         voterId: id,

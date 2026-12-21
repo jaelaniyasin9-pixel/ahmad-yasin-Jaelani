@@ -58,6 +58,8 @@ interface VotersViewProps {
   onConsumeOpenAdd?: () => void;
   prefillFromDpt?: DptEntry | null;
   onConsumePrefillDpt?: () => void;
+  currentUserUid?: string;
+  isAdminRole?: boolean;
 }
 
 const CATEGORIES: VoterCategory[] = [
@@ -141,8 +143,15 @@ export const VotersView: React.FC<VotersViewProps> = ({
   onConsumeOpenAdd,
   prefillFromDpt,
   onConsumePrefillDpt,
+  currentUserUid,
+  isAdminRole = false,
 }) => {
   const roleProfile = ROLE_PROFILES[currentRole];
+  const canDeleteVoter = (voter: Voter) =>
+    isAdminRole ||
+    !voter.createdByUid ||
+    !currentUserUid ||
+    voter.createdByUid === currentUserUid;
   const isTpsLocked = loggedAccount.assignedTps !== 'SEMUA';
   const lockedTpsConfig = isTpsLocked
     ? tpsConfigs.find((t) => t.nomor === loggedAccount.assignedTps)
@@ -207,7 +216,7 @@ export const VotersView: React.FC<VotersViewProps> = ({
       setKandidatLainNomor('');
       setKandidatLainNama('');
       setAspirasi('');
-      setPerekrut(isTpsLocked ? loggedAccount.namaKetua : roleProfile.namaPengguna);
+      setPerekrut(!isFullAccessRole(currentRole) ? loggedAccount.namaKetua : roleProfile.namaPengguna);
       setDuplicateError(null);
       setIsModalOpen(true);
       onConsumePrefillDpt?.();
@@ -369,7 +378,7 @@ export const VotersView: React.FC<VotersViewProps> = ({
     setKandidatLainNama('');
     setAspirasi('');
     setPerekrut(
-      isTpsLocked ? loggedAccount.namaKetua : roleProfile.namaPengguna
+      !isFullAccessRole(currentRole) ? loggedAccount.namaKetua : roleProfile.namaPengguna
     );
     setDuplicateError(null);
     setIsModalOpen(true);
@@ -665,9 +674,9 @@ export const VotersView: React.FC<VotersViewProps> = ({
           <div className="flex items-start sm:items-center gap-2.5">
             <Lock className="w-4 h-4 text-[#0B4A82] dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0" />
             <span>
-              <strong>Akses Khusus {currentRole === 'relawan' ? 'Relawan' : 'Kordus'}:</strong>{' '}
+              <strong>Akses Khusus {loggedAccount.namaKetua || (currentRole === 'relawan' ? 'Relawan' : 'Kordus')}:</strong>{' '}
               Akun Anda difokuskan untuk penginputan, pembaruan, dan pengecekan data pemilih
-              {isTpsLocked ? ` di ${loggedAccount.assignedTps}` : ''}. Data yang{' '}
+              {isTpsLocked ? ` di ${loggedAccount.assignedTps}` : ` di semua Dusun & TPS (${tpsConfigs.length} TPS)`}. Data yang{' '}
               <strong>Sudah Diinput</strong> terkunci otomatis agar tidak terjadi penginputan ganda.
             </span>
           </div>
@@ -919,14 +928,16 @@ export const VotersView: React.FC<VotersViewProps> = ({
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(voter.id)}
-                        aria-label={`Hapus ${voter.nama}`}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-200"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canDeleteVoter(voter) && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(voter.id)}
+                          aria-label={`Hapus ${voter.nama}`}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-200"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -1004,14 +1015,16 @@ export const VotersView: React.FC<VotersViewProps> = ({
                             >
                               <Edit3 className="w-4 h-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(voter.id)}
-                              aria-label={`Hapus ${voter.nama}`}
-                              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-200"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {canDeleteVoter(voter) && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(voter.id)}
+                                aria-label={`Hapus ${voter.nama}`}
+                                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-200"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
