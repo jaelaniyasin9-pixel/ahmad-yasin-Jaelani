@@ -1616,14 +1616,29 @@ export async function addTeamAccountToFirestore(
 
 export async function updateTeamAccountInFirestore(
   account: TeamAccount,
-  updates: Partial<Pick<TeamAccount, 'assignedTps' | 'aktif' | 'lastLoginAt'>>
+  updates: Partial<
+    Pick<
+      TeamAccount,
+      'namaTim' | 'namaKetua' | 'pin' | 'googleEmail' | 'assignedTps' | 'aktif' | 'lastLoginAt'
+    >
+  >
 ): Promise<void> {
+  const oldEmail = (account.googleEmail || '').trim().toLowerCase();
+  const hasEmailUpdate = updates.googleEmail !== undefined;
+  const nextEmail = hasEmailUpdate
+    ? (updates.googleEmail || '').trim().toLowerCase()
+    : oldEmail;
+  const nextTps = clampStr(updates.assignedTps ?? account.assignedTps, 40);
+  const nextAktif = updates.aktif ?? account.aktif;
+
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'team_accounts', account.id), {
-      ...(updates.assignedTps !== undefined
-        ? { assignedTps: clampStr(updates.assignedTps, 40) }
-        : {}),
+      ...(updates.namaTim !== undefined ? { namaTim: clampStr(updates.namaTim, 120) } : {}),
+      ...(updates.namaKetua !== undefined ? { namaKetua: clampStr(updates.namaKetua, 120) } : {}),
+      ...(updates.pin !== undefined ? { pin: clampStr(updates.pin, 32) } : {}),
+      ...(hasEmailUpdate ? { googleEmail: clampStr(nextEmail, 200) } : {}),
+      ...(updates.assignedTps !== undefined ? { assignedTps: nextTps } : {}),
       ...(updates.aktif !== undefined ? { aktif: Boolean(updates.aktif) } : {}),
       ...(updates.lastLoginAt !== undefined
         ? { lastLoginAt: updates.lastLoginAt ? clampStr(updates.lastLoginAt, 64) : null }
@@ -1631,15 +1646,21 @@ export async function updateTeamAccountInFirestore(
       updatedAt: serverTimestamp(),
     });
 
-    if (account.googleEmail && (updates.assignedTps !== undefined || updates.aktif !== undefined)) {
-      const cleanEmail = account.googleEmail.trim().toLowerCase();
+    if (hasEmailUpdate && oldEmail && oldEmail !== nextEmail) {
+      batch.delete(doc(db, 'authorized_emails', oldEmail));
+    }
+
+    if (
+      nextEmail &&
+      (hasEmailUpdate || updates.assignedTps !== undefined || updates.aktif !== undefined)
+    ) {
       batch.set(
-        doc(db, 'authorized_emails', cleanEmail),
+        doc(db, 'authorized_emails', nextEmail),
         {
-          email: cleanEmail,
+          email: nextEmail,
           peran: account.peran,
-          assignedTps: clampStr(updates.assignedTps ?? account.assignedTps, 40),
-          aktif: updates.aktif ?? account.aktif,
+          assignedTps: nextTps,
+          aktif: nextAktif,
           accountId: account.id,
           updatedAt: serverTimestamp(),
         },

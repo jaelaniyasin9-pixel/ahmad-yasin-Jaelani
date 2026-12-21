@@ -1029,6 +1029,28 @@ export default function App() {
     });
   };
 
+  const handleUpdateAccountDetails = (
+    accountId: string,
+    updates: { namaTim: string; namaKetua: string; pin: string; googleEmail: string }
+  ) => {
+    if (!requireAuthUid()) return;
+    const target = accounts.find((a) => a.id === accountId);
+    if (!target) return;
+    const cleanEmail = updates.googleEmail.trim().toLowerCase();
+    void updateTeamAccountInFirestore(target, {
+      namaTim: updates.namaTim.trim(),
+      namaKetua: updates.namaKetua.trim(),
+      pin: updates.pin.trim(),
+      googleEmail: cleanEmail,
+    });
+    setToast({
+      title: 'Akun Tim Diperbarui',
+      body: cleanEmail
+        ? `${updates.namaTim.trim()} kini terhubung ke ${cleanEmail} di Firestore.`
+        : `PIN & profil ${updates.namaTim.trim()} berhasil diperbarui.`,
+    });
+  };
+
   const handleToggleAccountActive = (accountId: string) => {
     if (!requireAuthUid()) return;
     if (accountId === 'acc-admin' || accountId === 'acc-cakades') return;
@@ -1539,6 +1561,7 @@ export default function App() {
             onAddMember={handleAddTeamMember}
             onAddAccount={handleAddAccount}
             onUpdateAccountTps={handleUpdateAccountTps}
+            onUpdateAccountDetails={handleUpdateAccountDetails}
             onToggleAccountActive={handleToggleAccountActive}
             onDeleteAccount={handleDeleteAccount}
             onOpenWilayahEditor={() => setIsWilayahEditorOpen(true)}

@@ -3,10 +3,14 @@ import {
   Check,
   Copy,
   Download,
+  Edit3,
+  Eye,
+  EyeOff,
   KeyRound,
   Layers,
   Link2,
   Lock,
+  Mail,
   MessageCircle,
   Plus,
   QrCode,
@@ -55,6 +59,10 @@ interface TeamViewProps {
   onAddMember: (member: Omit<TeamMember, 'id'>) => void;
   onAddAccount: (account: Omit<TeamAccount, 'id' | 'lastLoginAt'>) => void;
   onUpdateAccountTps: (accountId: string, assignedTps: string | 'SEMUA') => void;
+  onUpdateAccountDetails?: (
+    accountId: string,
+    updates: { namaTim: string; namaKetua: string; pin: string; googleEmail: string }
+  ) => void;
   onToggleAccountActive: (accountId: string) => void;
   onDeleteAccount?: (accountId: string) => void;
   onOpenWilayahEditor?: () => void;
@@ -95,6 +103,7 @@ export const TeamView: React.FC<TeamViewProps> = ({
   onAddMember,
   onAddAccount,
   onUpdateAccountTps,
+  onUpdateAccountDetails,
   onToggleAccountActive,
   onDeleteAccount,
   onOpenWilayahEditor,
@@ -131,6 +140,67 @@ export const TeamView: React.FC<TeamViewProps> = ({
   const [accTps, setAccTps] = useState<string>(tpsConfigs[0]?.nomor || 'TPS 01');
   const [accGoogleEmail, setAccGoogleEmail] = useState('');
   const [accError, setAccError] = useState<string | null>(null);
+
+  // Edit Existing Account modal (Email Google, PIN & Profil)
+  const [editingAccount, setEditingAccount] = useState<TeamAccount | null>(null);
+  const [editNamaTim, setEditNamaTim] = useState('');
+  const [editNamaKetua, setEditNamaKetua] = useState('');
+  const [editPin, setEditPin] = useState('');
+  const [editShowPin, setEditShowPin] = useState(false);
+  const [editGoogleEmail, setEditGoogleEmail] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const openEditAccount = (acc: TeamAccount) => {
+    setEditingAccount(acc);
+    setEditNamaTim(acc.namaTim);
+    setEditNamaKetua(acc.namaKetua);
+    setEditPin(acc.pin);
+    setEditShowPin(false);
+    setEditGoogleEmail(acc.googleEmail || '');
+    setEditError(null);
+  };
+
+  const handleEditAccountSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount || !onUpdateAccountDetails) return;
+    const cleanNamaTim = editNamaTim.trim();
+    const cleanNamaKetua = editNamaKetua.trim();
+    const cleanPin = editPin.trim();
+    const cleanEmail = editGoogleEmail.trim().toLowerCase();
+
+    if (!cleanNamaTim || !cleanNamaKetua) {
+      setEditError('Nama tim dan nama ketua/operator wajib diisi.');
+      return;
+    }
+    if (cleanPin.length < 4 || cleanPin.length > 32) {
+      setEditError('PIN akses harus terdiri dari 4 hingga 32 karakter.');
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEditError('Format email Google tidak valid. Contoh: petugas@gmail.com');
+      return;
+    }
+    if (
+      cleanEmail &&
+      accounts.some(
+        (a) =>
+          a.id !== editingAccount.id &&
+          (a.googleEmail || '').trim().toLowerCase() === cleanEmail
+      )
+    ) {
+      setEditError('Email Google tersebut sudah dipakai oleh akun tim lain.');
+      return;
+    }
+
+    onUpdateAccountDetails(editingAccount.id, {
+      namaTim: cleanNamaTim,
+      namaKetua: cleanNamaKetua,
+      pin: cleanPin,
+      googleEmail: cleanEmail,
+    });
+    setEditingAccount(null);
+    setEditError(null);
+  };
 
   // Shareable link state
   const [shareBaseUrl, setShareBaseUrl] = useState<string>(() => getDefaultShareBaseUrl());
@@ -826,6 +896,16 @@ export const TeamView: React.FC<TeamViewProps> = ({
                         <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-sky-100 whitespace-nowrap">
                           <p>User: <strong className="dark:text-[#EFF6FF]">{acc.username}</strong></p>
                           <p className="text-slate-500 dark:text-sky-300/75">PIN: {acc.pin}</p>
+                          {acc.googleEmail ? (
+                            <p className="mt-1 inline-flex items-center gap-1 font-sans text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                              <Mail className="w-3 h-3 shrink-0" />
+                              <span>{acc.googleEmail}</span>
+                            </p>
+                          ) : (
+                            <p className="mt-1 font-sans text-[10px] text-amber-700 dark:text-amber-300/80">
+                              Belum ada email Google
+                            </p>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-xs font-medium text-slate-700 dark:text-sky-100 whitespace-nowrap">
                           <span className="inline-flex px-2 py-0.5 rounded-md bg-[#F5F9FC] dark:bg-[#0E2854] border border-sky-100 dark:border-[#224E94] font-semibold text-[#0B3D70] dark:text-sky-200">
@@ -903,33 +983,46 @@ export const TeamView: React.FC<TeamViewProps> = ({
                           </div>
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          {isProtectedMaster ? (
-                            <span className="text-xs font-semibold text-emerald-600 dark:text-sky-400">Aktif Utama</span>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center gap-1.5">
+                            {onUpdateAccountDetails && (
                               <button
                                 type="button"
-                                onClick={() => onToggleAccountActive(acc.id)}
-                                className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                                  acc.aktif
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-blue-950/75 dark:text-sky-200 dark:border-blue-700/60 dark:hover:bg-blue-900/75'
-                                    : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/65 dark:text-rose-200 dark:border-rose-700/60 dark:hover:bg-rose-900/65'
-                                }`}
+                                onClick={() => openEditAccount(acc)}
+                                aria-label={`Edit akun ${acc.namaTim}`}
+                                className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-[#224E94] bg-white dark:bg-[#0E2854] text-xs font-semibold text-[#0B3D70] dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-[#13356E]"
                               >
-                                {acc.aktif ? 'Aktif' : 'Nonaktif'}
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Edit</span>
                               </button>
-                              {onDeleteAccount && acc.id !== loggedAccount.id && (
+                            )}
+                            {isProtectedMaster ? (
+                              <span className="text-xs font-semibold text-emerald-600 dark:text-sky-400">Aktif Utama</span>
+                            ) : (
+                              <>
                                 <button
                                   type="button"
-                                  onClick={() => onDeleteAccount(acc.id)}
-                                  aria-label={`Hapus akun ${acc.namaTim}`}
-                                  className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-sky-200 dark:border-[#224E94] text-slate-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-200"
+                                  onClick={() => onToggleAccountActive(acc.id)}
+                                  className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                                    acc.aktif
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-blue-950/75 dark:text-sky-200 dark:border-blue-700/60 dark:hover:bg-blue-900/75'
+                                      : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/65 dark:text-rose-200 dark:border-rose-700/60 dark:hover:bg-rose-900/65'
+                                  }`}
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  {acc.aktif ? 'Aktif' : 'Nonaktif'}
                                 </button>
-                              )}
-                            </div>
-                          )}
+                                {onDeleteAccount && acc.id !== loggedAccount.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteAccount(acc.id)}
+                                    aria-label={`Hapus akun ${acc.namaTim}`}
+                                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-sky-200 dark:border-[#224E94] text-slate-500 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-200"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1426,6 +1519,170 @@ export const TeamView: React.FC<TeamViewProps> = ({
                   className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-emerald-700 dark:hover:bg-blue-500 transition-colors"
                 >
                   Simpan Akun Tim
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Edit Akun Tim (Email Google, PIN & Profil) */}
+      {editingAccount && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-black/75 backdrop-blur-xs sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Akun Tim"
+        >
+          <div className="w-full sm:max-w-lg max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#091C3D] border border-sky-100 dark:border-[#1B3E78] shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-gradient-to-r from-[#093461] to-[#08695B] dark:from-[#05142E] dark:to-[#0E3573] text-white flex items-center justify-between shrink-0 border-b border-transparent dark:border-[#1B3E78]">
+              <div>
+                <h2 className="font-display text-base font-bold">
+                  Edit Email Google &amp; PIN Akun
+                </h2>
+                <p className="text-[11px] text-sky-100 dark:text-sky-200/80">
+                  Username: <strong className="font-mono">{editingAccount.username}</strong> · {getRoleDisplayLabel(editingAccount.peran)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingAccount(null);
+                  setEditError(null);
+                }}
+                aria-label="Tutup form edit akun"
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:bg-white/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditAccountSubmit} className="p-5 overflow-y-auto space-y-4">
+              {editError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-red-50 dark:bg-rose-950/70 border border-red-200 dark:border-rose-700/60 text-xs text-red-800 dark:text-rose-200"
+                >
+                  {editError}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="edit-acc-nama-tim"
+                  className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1"
+                >
+                  Nama Tim
+                </label>
+                <input
+                  id="edit-acc-nama-tim"
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={editNamaTim}
+                  onChange={(e) => {
+                    setEditNamaTim(e.target.value);
+                    setEditError(null);
+                  }}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-[#224E94] dark:bg-[#0E2854] dark:text-[#EFF6FF] px-3 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label
+                    htmlFor="edit-acc-ketua"
+                    className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1"
+                  >
+                    Nama Ketua / Operator
+                  </label>
+                  <input
+                    id="edit-acc-ketua"
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={editNamaKetua}
+                    onChange={(e) => {
+                      setEditNamaKetua(e.target.value);
+                      setEditError(null);
+                    }}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-[#224E94] dark:bg-[#0E2854] dark:text-[#EFF6FF] px-3 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-acc-pin"
+                    className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1"
+                  >
+                    PIN Akses (Min. 4 Karakter)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="edit-acc-pin"
+                      type={editShowPin ? 'text' : 'password'}
+                      required
+                      minLength={4}
+                      maxLength={32}
+                      value={editPin}
+                      onChange={(e) => {
+                        setEditPin(e.target.value);
+                        setEditError(null);
+                      }}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-[#224E94] dark:bg-[#0E2854] dark:text-[#EFF6FF] pl-3 pr-10 text-sm font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditShowPin((prev) => !prev)}
+                      aria-label={editShowPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-sky-200"
+                    >
+                      {editShowPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-acc-google-email"
+                  className="block text-xs font-semibold text-slate-700 dark:text-sky-200 mb-1"
+                >
+                  Email Google Petugas (Untuk Login &amp; Sinkron Firestore)
+                </label>
+                <input
+                  id="edit-acc-google-email"
+                  type="email"
+                  maxLength={200}
+                  value={editGoogleEmail}
+                  onChange={(e) => {
+                    setEditGoogleEmail(e.target.value);
+                    setEditError(null);
+                  }}
+                  placeholder="contoh: operator1@gmail.com"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-[#224E94] dark:bg-[#0E2854] dark:text-[#EFF6FF] dark:placeholder:text-sky-400/60 px-3 text-sm"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-sky-300/75 mt-1">
+                  Email ini otomatis didaftarkan ke daftar petugas resmi di Firestore. Kosongkan jika ingin mencabut akses email Google akun ini.
+                </p>
+              </div>
+
+              <div className="pt-2 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingAccount(null);
+                    setEditError(null);
+                  }}
+                  className="flex-1 min-h-[44px] rounded-xl border border-sky-200 dark:border-[#285DAD] dark:bg-[#0E2854] text-sm font-semibold text-slate-700 dark:text-sky-100 hover:bg-sky-50 dark:hover:bg-[#13356E]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-emerald-700 dark:hover:bg-blue-500 transition-colors"
+                >
+                  Simpan Perubahan
                 </button>
               </div>
             </form>
